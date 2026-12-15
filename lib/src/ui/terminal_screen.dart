@@ -31,6 +31,8 @@ class _TerminalScreenState extends State<TerminalScreen>
   };
   final TextEditingController _fieldName = TextEditingController(text: 'Field 1');
   late final CloudSync _sync;
+  final TransformationController _zoom = TransformationController();
+  SimState _lastState = SimState.idle;
   Map<ConfigField, String> _errors = const {};
   bool _showConfig = true;
 
@@ -53,6 +55,98 @@ class _TerminalScreenState extends State<TerminalScreen>
       fieldName: () => _fieldName.text.trim().isEmpty ? 'Field' : _fieldName.text.trim(),
       report: _buildReport,
     );
+    _sim.addListener(_watchCompletion);
+  }
+
+  void _watchCompletion() {
+    final s = _sim.state;
+    if (s == SimState.completed && _lastState != SimState.completed) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _showCompleted();
+      });
+    }
+    _lastState = s;
+  }
+
+  void _showCompleted() {
+    final p = _sim.plan;
+    if (p == null) return;
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        icon: const Icon(Icons.verified, color: RtColors.ok, size: 40),
+        title: const Text('Field complete'),
+        content: Text(
+          '${p.passCount} passes · ${formatDistance(_sim.distance)}\n'
+          'Worked ${formatAcres(_sim.workedAreaM2)} (${formatHectares(_sim.workedAreaM2)})\n'
+          'Field time ${formatDuration(_sim.totalMissionSeconds)} at '
+          '${_sim.speedKmh.toStringAsFixed(1)} km/h',
+          textAlign: TextAlign.center,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Navigator.of(context).pop();
+              _copyReport();
+            },
+            child: const Text('Copy report'),
+          ),
+          FilledButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Done')),
+        ],
+      ),
+    );
+  }
+
+  /// Large, glanceable guidance read-out for the cab.
+  Widget _hud(CoveragePlan plan) {
+    final d = _sim.distance;
+    final pass = plan.passes[plan.passIndexAt(d)];
+    String cue;
+    IconData icon;
+    Color color;
+    switch (_sim.state) {
+      case SimState.completed:
+        (cue, icon, color) = ('Field complete', Icons.flag, RtColors.ok);
+      case SimState.idle || SimState.ready:
+        (cue, icon, color) = ('Ready at A', Icons.navigation, RtColors.blue);
+      case SimState.paused:
+        (cue, icon, color) = ('Paused', Icons.pause_circle, RtColors.amber);
+      case SimState.running:
+        if (_sim.isWorking) {
+          final left = pass.endDistance - d;
+          final last = pass.index == plan.passCount - 1;
+          (cue, icon, color) = (
+            last ? 'Finish in ${left.toStringAsFixed(0)} m' : 'Turn in ${left.toStringAsFixed(0)} m',
+            Icons.straight,
+            RtColors.swath,
+          );
+        } else {
+          (cue, icon, color) = ('Turning — lift implement', Icons.u_turn_right, RtColors.amber);
+        }
+    }
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: color.withValues(alpha: 0.7)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text('PASS ${pass.index + 1} / ${plan.passCount}',
+              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800,
+                  fontFeatures: [FontFeature.tabularFigures()])),
+          const SizedBox(height: 2),
+          Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(icon, size: 18, color: color),
+            const SizedBox(width: 6),
+            Text(cue, style: TextStyle(color: color, fontWeight: FontWeight.w700)),
+          ]),
+        ],
+      ),
+    );
   }
 
   @override
@@ -63,7 +157,9 @@ class _TerminalScreenState extends State<TerminalScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _sim.removeListener(_watchCompletion);
     _sync.dispose();
+    _zoom.dispose();
     _sim.dispose();
     _fieldName.dispose();
     for (final c in _inputs.values) {
@@ -572,14 +668,40 @@ class _TerminalScreenState extends State<TerminalScreen>
                 : Stack(
                     children: [
                       Positioned.fill(
-                        child: RepaintBoundary(
-                          child: CustomPaint(painter: FieldBasePainter(plan)),
+                        child: ClipRect(
+                          child: InteractiveViewer(
+                            transformationController: _zoom,
+                            minScale: 1,
+                            maxScale: 10,
+                            child: Stack(children: [
+                              Positioned.fill(
+                                child: RepaintBoundary(
+                                  child: CustomPaint(painter: FieldBasePainter(plan)),
+                                ),
+                              ),
+                              Positioned.fill(
+                                child: RepaintBoundary(
+                                  child: CustomPaint(painter: FieldProgressPainter(_sim)),
+                                ),
+                              ),
+                            ]),
+                          ),
                         ),
                       ),
-                      Positioned.fill(
-                        child: RepaintBoundary(
-                          child: CustomPaint(
-                              painter: FieldProgressPainter(_sim)),
+                      Positioned(top: 6, right: 6, child: _hud(plan)),
+                      Positioned(
+                        right: 6,
+                        bottom: 4,
+                        child: ValueListenableBuilder<Matrix4>(
+                          valueListenable: _zoom,
+                          builder: (context, m, _) => m.getMaxScaleOnAxis() > 1.01
+                              ? FilledButton.tonalIcon(
+                                  onPressed: () => _zoom.value = Matrix4.identity(),
+                                  icon: const Icon(Icons.zoom_out_map, size: 18),
+                                  label: const Text('Fit'),
+                                )
+                              : const Text('Pinch to zoom',
+                                  style: TextStyle(fontSize: 11, color: Colors.white38)),
                         ),
                       ),
                       const Positioned(

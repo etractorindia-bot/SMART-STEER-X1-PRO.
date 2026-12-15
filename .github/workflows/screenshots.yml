@@ -1,0 +1,39 @@
+name: App screenshots
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'lib/**'
+      - 'test/screenshots_test.dart'
+      - '.github/workflows/screenshots.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.29.3'
+          cache: true
+      - name: Prepare project
+        run: |
+          flutter create --platforms=android --org in.robotrac --project-name steer .
+          git checkout -- lib pubspec.yaml analysis_options.yaml
+          rm -f test/widget_test.dart
+          flutter pub get
+      - run: flutter test test/screenshots_test.dart
+      - name: Publish to ci-screenshots branch
+        run: |
+          mkdir -p /tmp/shots && cp build/screenshots/*.png /tmp/shots/
+          cd /tmp/shots
+          git init -q -b ci-screenshots
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add . && git commit -q -m "Screenshots for ${GITHUB_SHA::7}"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" ci-screenshots
