@@ -3,6 +3,12 @@ name: Android APK
 on:
   workflow_dispatch:
   push:
+    paths-ignore:
+      - 'web/**'
+      - 'firestore.rules'
+      - 'firebase.json'
+      - '.github/workflows/web.yml'
+      - '*.md'
 
 jobs:
   build:
@@ -33,15 +39,25 @@ jobs:
           ACT=$(find android/app/src/main -name 'MainActivity.kt' | head -n1)
           echo "MainActivity: $ACT"
           cp ci/MainActivity.kt "$ACT"
+          # Cloud sync needs network access in release builds.
+          MANIFEST=android/app/src/main/AndroidManifest.xml
+          grep -q 'android.permission.INTERNET' $MANIFEST || \
+            sed -i 's#<manifest xmlns:android="http://schemas.android.com/apk/res/android">#&\n    <uses-permission android:name="android.permission.INTERNET"/>#' $MANIFEST
+          grep -n 'INTERNET' $MANIFEST
 
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
       - run: flutter test
 
       - name: Build APKs
+        env:
+          FB_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
+          FB_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
         run: |
-          flutter build apk --debug
-          flutter build apk --release
+          DEFINES="--dart-define=FB_API_KEY=$FB_API_KEY --dart-define=FB_PROJECT_ID=$FB_PROJECT_ID"
+          if [ -z "$FB_API_KEY" ]; then echo "::notice::Firebase secrets not set — building with cloud sync off"; fi
+          flutter build apk --debug $DEFINES
+          flutter build apk --release $DEFINES
 
       - uses: actions/upload-artifact@v4
         with:

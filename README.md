@@ -1,10 +1,28 @@
-# ROBOTRAC — RT Smart Steer X1 PRO · V8.0
+# ROBOTRAC — RT Smart Steer X1 PRO · V8.1
 
 Android tablet/phone app (Flutter) for planning and simulating AB-line field
 coverage for ROBOTRAC tractors. **Simulation only — no GNSS input and no
 steering output.**
 
-## What it does
+## Three parts in this repository
+
+| Part | Folder | What it is |
+|---|---|---|
+| **Tractor app** | `lib/` | Flutter Android app: planner, simulator, cloud sync |
+| **Website + dashboard** | `web/` | React site: public product page, owner/dealer/admin dashboard |
+| **Backend** | `firestore.rules`, `firebase.json` | Firebase Auth + Firestore (free Spark plan) |
+
+**First-time cloud setup: see [SETUP.md](SETUP.md).**
+
+### Cloud features
+* Accounts for **admins, dealers and operators**, with role-based security rules.
+* **Licence keys** per kit — one key activates one tablet; admin can reset/revoke.
+* **Live fleet** — every tractor's progress, pass, speed and position on a mini map.
+* **Jobs & reports** — each run saved with its report; CSV export.
+* **Fields** — save on the tablet or the web, load on any tractor.
+* **Enquiries** — the website's demo/dealer form lands in the dashboard.
+
+## What the tractor app does
 
 * **Field setup** — length, width, implement width, headland, overlap and the
   tractor's minimum turning radius, with per-field validation messages.
@@ -71,7 +89,14 @@ ci/MainActivity.kt                         keep-screen-on activity
 branding/, assets/                         icons, logo, splash
 ```
 
+## Website development
+
+```bash
+cd web && cp .env.example .env.local   # fill in Firebase values
+npm install && npm run dev
+```
+
 ## Limits
 
 Rectangular fields only; no GNSS/RTK, ISOBUS or steering controller
-connection; no saved jobs. Not for controlling a vehicle.
+connection. Not for controlling a vehicle.

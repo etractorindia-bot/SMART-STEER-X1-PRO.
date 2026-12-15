@@ -1,5 +1,12 @@
 # Changelog
 
+## 8.1.0 (build 11)
+* X1 PRO Cloud: Firebase backend with role-based security rules (admin, dealer, operator).
+* App: account sign-in, licence activation, save/load fields, live telemetry, job reports.
+* Website: product page with enquiry form; dashboard with live fleet, jobs (CSV),
+  fields, licences, users and enquiries.
+* CI: web build + Firebase deploy; APK built with cloud settings from GitHub secrets.
+
 ## 8.0.0 (build 10)
 * Rewritten into modules (config, planner, simulation, UI) with unit tests.
 * Real headland turns: U-turn or bulb (omega) turn from the min. turning radius;

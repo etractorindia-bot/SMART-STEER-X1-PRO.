@@ -1,0 +1,58 @@
+name: Web & Firebase
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'web/**'
+      - 'firestore.rules'
+      - 'firestore.indexes.json'
+      - 'firebase.json'
+      - '.github/workflows/web.yml'
+
+jobs:
+  build-deploy:
+    runs-on: ubuntu-latest
+    env:
+      HAS_FIREBASE: ${{ secrets.FIREBASE_SERVICE_ACCOUNT != '' && secrets.FIREBASE_PROJECT_ID != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Build website + dashboard
+        working-directory: web
+        env:
+          VITE_FB_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
+          VITE_FB_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+          VITE_FB_AUTH_DOMAIN: ${{ secrets.FIREBASE_PROJECT_ID }}.firebaseapp.com
+          VITE_FB_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
+          VITE_CONTACT_PHONE: ${{ vars.CONTACT_PHONE }}
+          VITE_CONTACT_EMAIL: ${{ vars.CONTACT_EMAIL }}
+        run: |
+          npm ci
+          npm run build
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: website-dist
+          path: web/dist
+
+      - name: Deploy hosting + Firestore rules
+        if: env.HAS_FIREBASE == 'true'
+        env:
+          SA_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          PROJECT: ${{ secrets.FIREBASE_PROJECT_ID }}
+        run: |
+          echo "$SA_JSON" > "$RUNNER_TEMP/sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          npx --yes firebase-tools@latest deploy --only hosting,firestore --project "$PROJECT" --non-interactive
+          echo "::notice::Live at https://$PROJECT.web.app"
+
+      - name: Firebase not configured
+        if: env.HAS_FIREBASE != 'true'
+        run: echo "::notice::Built only. Add the Firebase secrets (see SETUP.md) to deploy."

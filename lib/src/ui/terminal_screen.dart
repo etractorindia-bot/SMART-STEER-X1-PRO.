@@ -2,10 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app_info.dart';
+import '../cloud/cloud_service.dart';
+import '../cloud/cloud_sync.dart';
+import '../cloud/firebase_rest.dart';
 import '../models/field_config.dart';
 import '../planning/coverage_planner.dart';
 import '../simulation/simulation_controller.dart';
 import 'field_painter.dart';
+import 'account_screen.dart';
 import 'format.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -25,6 +29,8 @@ class _TerminalScreenState extends State<TerminalScreen>
       f: TextEditingController(
           text: formatNumber(FieldConfig.defaults.valueOf(f))),
   };
+  final TextEditingController _fieldName = TextEditingController(text: 'Field 1');
+  late final CloudSync _sync;
   Map<ConfigField, String> _errors = const {};
   bool _showConfig = true;
 
@@ -42,6 +48,11 @@ class _TerminalScreenState extends State<TerminalScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _sim.load(FieldConfig.defaults);
+    _sync = CloudSync(
+      sim: _sim,
+      fieldName: () => _fieldName.text.trim().isEmpty ? 'Field' : _fieldName.text.trim(),
+      report: _buildReport,
+    );
   }
 
   @override
@@ -52,7 +63,9 @@ class _TerminalScreenState extends State<TerminalScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _sync.dispose();
     _sim.dispose();
+    _fieldName.dispose();
     for (final c in _inputs.values) {
       c.dispose();
     }
@@ -138,6 +151,8 @@ class _TerminalScreenState extends State<TerminalScreen>
       '$appBrand — $appName V$appVersionShort',
       'SIMULATION REPORT — no steering output',
       'Generated: $stamp',
+      if (cloud.deviceName.isNotEmpty) 'Tractor: ${cloud.deviceName}',
+      'Field name: ${_fieldName.text.trim().isEmpty ? 'Field' : _fieldName.text.trim()}',
       '',
       'Field: ${formatNumber(c.length)} × ${formatNumber(c.width)} m = '
           '${formatAcres(c.areaM2)} (${formatHectares(c.areaM2)})',
@@ -160,6 +175,93 @@ class _TerminalScreenState extends State<TerminalScreen>
       'Field time: ${formatDuration(_sim.totalMissionSeconds)} total, '
           '${formatDuration(_sim.remainingSeconds)} remaining',
     ].join('\n');
+  }
+
+  Widget _cloudChip() {
+    final (String label, Color color, IconData icon) = switch (cloud.status) {
+      CloudStatus.disabled => ('CLOUD OFF', Colors.white38, Icons.cloud_off),
+      CloudStatus.signedOut => ('SIGN IN', RtColors.amber, Icons.cloud_outlined),
+      CloudStatus.needsLicence => ('ACTIVATE', RtColors.amber, Icons.key),
+      CloudStatus.ready => cloud.lastError == null
+          ? ('CLOUD', RtColors.ok, Icons.cloud_done)
+          : ('CLOUD ERR', RtColors.amber, Icons.cloud_sync),
+    };
+    return InkWell(
+      borderRadius: BorderRadius.circular(20),
+      onTap: _openAccount,
+      child: StatusChip(label: label, color: color, icon: icon),
+    );
+  }
+
+  void _openAccount() {
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AccountScreen()));
+  }
+
+  Future<void> _saveFieldToCloud() async {
+    final config = _readConfig();
+    final errors = config.validate();
+    if (errors.isNotEmpty) {
+      setState(() => _errors = errors);
+      _toast('Fix the highlighted values first');
+      return;
+    }
+    try {
+      await cloud.saveField(_fieldName.text, config);
+      if (mounted) _toast('Field saved to cloud');
+    } on CloudException catch (e) {
+      if (mounted) _toast(e.message);
+    }
+  }
+
+  Future<void> _openCloudFields() async {
+    final picked = await showDialog<CloudField>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Cloud fields'),
+        content: SizedBox(
+          width: 420,
+          height: 320,
+          child: FutureBuilder<List<CloudField>>(
+            future: cloud.listFields(),
+            builder: (context, snap) {
+              if (snap.connectionState != ConnectionState.done) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              if (snap.hasError) return Center(child: Text('${snap.error}'));
+              final fields = snap.data ?? const <CloudField>[];
+              if (fields.isEmpty) {
+                return const Center(child: Text('No saved fields yet.'));
+              }
+              return ListView.separated(
+                itemCount: fields.length,
+                separatorBuilder: (_, __) => const Divider(height: 1),
+                itemBuilder: (context, i) {
+                  final f = fields[i];
+                  return ListTile(
+                    title: Text(f.name),
+                    subtitle: Text('${formatNumber(f.config.length)} × '
+                        '${formatNumber(f.config.width)} m · '
+                        '${formatAcres(f.config.areaM2)} · '
+                        'implement ${formatNumber(f.config.implementWidth)} m'),
+                    onTap: () => Navigator.of(context).pop(f),
+                  );
+                },
+              );
+            },
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
+        ],
+      ),
+    );
+    if (picked == null || !mounted) return;
+    _fieldName.text = picked.name;
+    for (final f in ConfigField.values) {
+      _inputs[f]!.text = formatNumber(picked.config.valueOf(f));
+    }
+    setState(() => _errors = const {});
+    _generate();
   }
 
   static String _stateLabel(SimState s) => switch (s) {
@@ -214,7 +316,7 @@ class _TerminalScreenState extends State<TerminalScreen>
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-        listenable: _sim,
+        listenable: Listenable.merge([_sim, cloud]),
         builder: (context, _) => Scaffold(
           appBar: _appBar(),
           body: SafeArea(
@@ -272,6 +374,8 @@ class _TerminalScreenState extends State<TerminalScreen>
             ),
           ),
           const SizedBox(width: 8),
+          Center(child: _cloudChip()),
+          const SizedBox(width: 8),
           const Center(
             child: StatusChip(
               label: 'RTK OFFLINE',
@@ -298,6 +402,16 @@ class _TerminalScreenState extends State<TerminalScreen>
         padding: const EdgeInsets.all(12),
         children: [
           const SectionTitle('FIELD SETUP'),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: TextField(
+              controller: _fieldName,
+              enabled: editable,
+              maxLength: 80,
+              textCapitalization: TextCapitalization.words,
+              decoration: const InputDecoration(labelText: 'Field name', counterText: ''),
+            ),
+          ),
           for (final f in ConfigField.values) _input(f, editable),
           if (_configDirty && plan != null && _errors.isEmpty)
             const Padding(
@@ -311,6 +425,24 @@ class _TerminalScreenState extends State<TerminalScreen>
             label: const Text('Generate AB plan'),
           ),
           const SizedBox(height: 6),
+          if (cloud.enabled)
+            Row(children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: editable && cloud.signedIn && !cloud.busy ? _saveFieldToCloud : null,
+                  icon: const Icon(Icons.cloud_upload_outlined, size: 18),
+                  label: const Text('Save'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: editable && cloud.signedIn ? _openCloudFields : null,
+                  icon: const Icon(Icons.cloud_download_outlined, size: 18),
+                  label: const Text('Load'),
+                ),
+              ),
+            ]),
           TextButton(
             onPressed: editable ? _resetDefaults : null,
             child: const Text('Restore defaults'),
