@@ -58,11 +58,16 @@ jobs:
           FB_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
         run: |
           # Same signing key on every build, so updates install over the old app.
-          mkdir -p ~/.android && cp ci/debug.keystore ~/.android/debug.keystore
+          python3 ci/apply_signing.py
           DEFINES="--dart-define=FB_API_KEY=$FB_API_KEY --dart-define=FB_PROJECT_ID=$FB_PROJECT_ID"
           if [ -z "$FB_API_KEY" ]; then echo "::notice::Firebase secrets not set — building with cloud sync off"; fi
           flutter build apk --debug $DEFINES
           flutter build apk --release $DEFINES
+          # Fail if the APK is not signed with ci/debug.keystore.
+          WANT=$(keytool -list -v -keystore ci/debug.keystore -storepass android | grep 'SHA256:' | head -1 | awk '{print $2}')
+          GOT=$(keytool -printcert -jarfile build/app/outputs/flutter-apk/app-release.apk | grep 'SHA256:' | head -1 | awk '{print $2}')
+          echo "want $WANT"; echo "got  $GOT"
+          test "$WANT" = "$GOT"
 
       - uses: actions/upload-artifact@v4
         with:
