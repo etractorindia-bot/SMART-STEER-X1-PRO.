@@ -1,0 +1,185 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+import '../models/field_config.dart';
+import '../planning/coverage_planner.dart';
+
+enum SimState { idle, ready, running, paused, completed }
+
+/// Drives a virtual tractor along a [CoveragePlan].
+///
+/// Simulation only: nothing here talks to steering hardware.
+class SimulationController extends ChangeNotifier {
+  SimulationController({Duration tick = const Duration(milliseconds: 33)})
+      : _tick = tick;
+
+  static const double turnSpeedFactor = 0.6;
+  static const double minSpeedKmh = 1;
+  static const double maxSpeedKmh = 15;
+  static const List<int> timeScales = [1, 5, 20, 60];
+
+  final Duration _tick;
+  Timer? _timer;
+  final Stopwatch _clock = Stopwatch();
+
+  CoveragePlan? _plan;
+  SimState _state = SimState.idle;
+  double _distance = 0;
+  double _elapsedSeconds = 0;
+  double _speedKmh = 4.5;
+  int _timeScale = 5;
+
+  CoveragePlan? get plan => _plan;
+  SimState get state => _state;
+  double get distance => _distance;
+  double get elapsedSeconds => _elapsedSeconds;
+  double get speedKmh => _speedKmh;
+  int get timeScale => _timeScale;
+
+  bool get isRunning => _state == SimState.running;
+  bool get hasPlan => _plan != null;
+  bool get canEditConfig => _state != SimState.running;
+
+  double get progress {
+    final p = _plan;
+    if (p == null || p.totalDistance <= 0) return 0;
+    return (_distance / p.totalDistance).clamp(0.0, 1.0);
+  }
+
+  double get workDone => _plan?.workDoneAt(_distance) ?? 0;
+
+  /// Area worked so far, counting each pass at the effective swath spacing
+  /// so overlaps are not double counted.
+  double get workedAreaM2 {
+    final p = _plan;
+    if (p == null) return 0;
+    final passFraction = p.passLength <= 0 ? 0.0 : workDone / p.passLength;
+    if (p.passCount < 2) return passFraction * p.coveredAreaM2;
+    final perPass = p.coveredAreaM2 / p.passCount;
+    return passFraction * perPass;
+  }
+
+  bool get isWorking =>
+      _plan != null && _state != SimState.idle && _plan!.isWorkingAt(_distance);
+
+  int get currentPass => _plan == null ? 0 : _plan!.passIndexAt(_distance) + 1;
+
+  double get currentSpeedKmh {
+    if (_state != SimState.running) return 0;
+    return isWorking ? _speedKmh : _speedKmh * turnSpeedFactor;
+  }
+
+  /// Time to finish the mission in real field time at the set speed.
+  double get remainingSeconds {
+    final p = _plan;
+    if (p == null) return 0;
+    final v = _speedKmh / 3.6;
+    final remainingWork = p.workDistance - workDone;
+    final remainingTurn =
+        (p.totalDistance - _distance - remainingWork).clamp(0.0, double.infinity);
+    return remainingWork / v + remainingTurn / (v * turnSpeedFactor);
+  }
+
+  double get totalMissionSeconds {
+    final p = _plan;
+    if (p == null) return 0;
+    final v = _speedKmh / 3.6;
+    return p.workDistance / v + p.turnDistance / (v * turnSpeedFactor);
+  }
+
+  /// Plans a new mission. Stops any running simulation.
+  void load(FieldConfig config) {
+    _stopTimer();
+    _plan = CoveragePlanner.build(config);
+    _distance = 0;
+    _elapsedSeconds = 0;
+    _state = SimState.ready;
+    notifyListeners();
+  }
+
+  void start() {
+    if (_plan == null || _state == SimState.running) return;
+    if (_state == SimState.completed) {
+      _distance = 0;
+      _elapsedSeconds = 0;
+    }
+    _state = SimState.running;
+    _clock
+      ..reset()
+      ..start();
+    _timer = Timer.periodic(_tick, (_) => _advance());
+    notifyListeners();
+  }
+
+  void pause() {
+    if (_state != SimState.running) return;
+    _stopTimer();
+    _state = SimState.paused;
+    notifyListeners();
+  }
+
+  void reset() {
+    _stopTimer();
+    _distance = 0;
+    _elapsedSeconds = 0;
+    _state = _plan == null ? SimState.idle : SimState.ready;
+    notifyListeners();
+  }
+
+  void setSpeed(double kmh) {
+    _speedKmh = kmh.clamp(minSpeedKmh, maxSpeedKmh);
+    notifyListeners();
+  }
+
+  void setTimeScale(int scale) {
+    _timeScale = scale;
+    notifyListeners();
+  }
+
+  /// Advances the simulation by [realSeconds] of wall-clock time.
+  /// Public for tests; normally called by the internal timer.
+  @visibleForTesting
+  void advanceBy(double realSeconds) {
+    final p = _plan;
+    if (p == null) return;
+    var budget = realSeconds * _timeScale; // simulated seconds
+    // Integrate in small steps so speed changes at pass/turn boundaries
+    // are respected even at high time scales.
+    while (budget > 1e-9 && _distance < p.totalDistance) {
+      final working = p.isWorkingAt(_distance);
+      final v = (_speedKmh / 3.6) * (working ? 1 : turnSpeedFactor);
+      final dt = budget > 0.25 ? 0.25 : budget;
+      _distance = (_distance + v * dt).clamp(0.0, p.totalDistance);
+      _elapsedSeconds += dt;
+      budget -= dt;
+    }
+    if (_distance >= p.totalDistance) {
+      _distance = p.totalDistance;
+      _stopTimer();
+      _state = SimState.completed;
+    }
+  }
+
+  void _advance() {
+    final seconds = _clock.elapsedMicroseconds / 1e6;
+    _clock
+      ..reset()
+      ..start();
+    // Clamp long gaps (e.g. app was suspended) to avoid big jumps.
+    advanceBy(seconds > 0.5 ? 0.5 : seconds);
+    notifyListeners();
+  }
+
+  void _stopTimer() {
+    _timer?.cancel();
+    _timer = null;
+    _clock.stop();
+  }
+
+  @override
+  void dispose() {
+    _stopTimer();
+    super.dispose();
+  }
+}
