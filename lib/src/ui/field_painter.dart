@@ -11,27 +11,39 @@ import 'theme.dart';
 /// Maps field metres onto the canvas, keeping the aspect ratio and rotating
 /// the field 90° when that gives a bigger picture.
 class FieldViewport {
+  /// [overhang] extends the view beyond both field ends (metres) so headland
+  /// turns that leave the field stay visible.
   FieldViewport(Size size, double fieldWidth, double fieldLength,
-      {double padding = 14}) {
+      {double padding = 14, double overhang = 0}) {
+    final o = math.max(0.0, overhang);
+    final viewL = fieldLength + 2 * o;
     final aw = math.max(1.0, size.width - 2 * padding);
     final ah = math.max(1.0, size.height - 2 * padding);
-    final normal = math.min(aw / fieldWidth, ah / fieldLength);
-    final turned = math.min(aw / fieldLength, ah / fieldWidth);
+    final normal = math.min(aw / fieldWidth, ah / viewL);
+    final turned = math.min(aw / viewL, ah / fieldWidth);
     rotated = turned > normal * 1.05;
     scale = rotated ? turned : normal;
-    final drawW = (rotated ? fieldLength : fieldWidth) * scale;
-    final drawH = (rotated ? fieldWidth : fieldLength) * scale;
+    final drawW = (rotated ? viewL : fieldWidth) * scale;
+    final drawH = (rotated ? fieldWidth : viewL) * scale;
     final ox = (size.width - drawW) / 2;
     final oy = (size.height - drawH) / 2;
     // Column-major 4x4 affine matrix.
     matrix = rotated
         ? Float64List.fromList(
-            [0, scale, 0, 0, scale, 0, 0, 0, 0, 0, 1, 0, ox, oy, 0, 1])
+            [0, scale, 0, 0, scale, 0, 0, 0, 0, 0, 1, 0, ox + o * scale, oy, 0, 1])
         : Float64List.fromList([
             scale, 0, 0, 0, 0, -scale, 0, 0, 0, 0, 1, 0, //
-            ox, oy + drawH, 0, 1,
+            ox, oy + (fieldLength + o) * scale, 0, 1,
           ]);
   }
+
+  /// Viewport for a plan, including any turn overhang.
+  factory FieldViewport.forPlan(Size size, CoveragePlan plan) => FieldViewport(
+        size,
+        plan.config.width,
+        plan.config.length,
+        overhang: plan.requiredHeadland - plan.config.headland,
+      );
 
   late final bool rotated;
   late final double scale;
@@ -60,7 +72,7 @@ class FieldBasePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final c = plan.config;
-    final vp = FieldViewport(size, c.width, c.length);
+    final vp = FieldViewport.forPlan(size, plan);
     canvas.save();
     canvas.transform(vp.matrix);
 
@@ -120,7 +132,7 @@ class FieldProgressPainter extends CustomPainter {
     final plan = sim.plan;
     if (plan == null) return;
     final c = plan.config;
-    final vp = FieldViewport(size, c.width, c.length);
+    final vp = FieldViewport.forPlan(size, plan);
     final d = sim.distance;
     canvas.save();
     canvas.transform(vp.matrix);

@@ -34,7 +34,10 @@ class _TerminalScreenState extends State<TerminalScreen>
   final TransformationController _zoom = TransformationController();
   SimState _lastState = SimState.idle;
   Map<ConfigField, String> _errors = const {};
-  bool _showConfig = true;
+  /// null = automatic: shown on tablets, hidden on phones until toggled.
+  bool? _showConfigChoice;
+  bool get _showConfig => _showConfigChoice ?? MediaQuery.sizeOf(context).width >= 900;
+  bool get _shortScreen => MediaQuery.sizeOf(context).height < 500;
 
   static const _labels = {
     ConfigField.length: ('Field length', 'm'),
@@ -125,7 +128,9 @@ class _TerminalScreenState extends State<TerminalScreen>
         }
     }
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      padding: _shortScreen
+          ? const EdgeInsets.symmetric(horizontal: 8, vertical: 5)
+          : const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
         color: Colors.black.withValues(alpha: 0.55),
         borderRadius: BorderRadius.circular(10),
@@ -136,8 +141,8 @@ class _TerminalScreenState extends State<TerminalScreen>
         mainAxisSize: MainAxisSize.min,
         children: [
           Text('PASS ${pass.index + 1} / ${plan.passCount}',
-              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800,
-                  fontFeatures: [FontFeature.tabularFigures()])),
+              style: TextStyle(fontSize: _shortScreen ? 15 : 20, fontWeight: FontWeight.w800,
+                  fontFeatures: const [FontFeature.tabularFigures()])),
           const SizedBox(height: 2),
           Row(mainAxisSize: MainAxisSize.min, children: [
             Icon(icon, size: 18, color: color),
@@ -445,7 +450,7 @@ class _TerminalScreenState extends State<TerminalScreen>
         leading: IconButton(
           tooltip: _showConfig ? 'Hide field setup' : 'Show field setup',
           icon: Icon(_showConfig ? Icons.menu_open : Icons.tune),
-          onPressed: () => setState(() => _showConfig = !_showConfig),
+          onPressed: () => setState(() => _showConfigChoice = !_showConfig),
         ),
         title: Row(children: [
           ClipRRect(
@@ -704,6 +709,7 @@ class _TerminalScreenState extends State<TerminalScreen>
                                   style: TextStyle(fontSize: 11, color: Colors.white38)),
                         ),
                       ),
+                      if (!_shortScreen)
                       const Positioned(
                         left: 8,
                         bottom: 6,

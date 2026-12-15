@@ -107,10 +107,18 @@ Future<void> _run(WidgetTester tester, Size size, String prefix) async {
   await tester.pump();
   await _shot(tester, '${prefix}3_paused');
 
-  // Hide setup panel to show the larger map.
-  await tester.tap(find.byTooltip('Hide field setup'));
+  // Toggle the setup panel (hidden by default on phones).
+  final hide = find.byTooltip('Hide field setup');
+  await tester.tap(hide.evaluate().isNotEmpty ? hide : find.byTooltip('Show field setup'));
   await tester.pump();
-  await _shot(tester, '${prefix}4_map_only');
+  await _shot(tester, '${prefix}4_setup_toggled');
+
+  // Cloud account screen.
+  await tester.tap(find.text('CLOUD OFF'));
+  await tester.pumpAndSettle();
+  await _shot(tester, '${prefix}5_account');
+  await tester.pageBack();
+  await tester.pumpAndSettle();
 
   await tester.pumpWidget(const SizedBox());
   await tester.pump();

@@ -17,7 +17,7 @@ const LIMITS: Record<keyof FieldSetup, [string, number, number, string]> = {
   minTurnRadius: ['Min. turn radius', 0, 30, 'm'],
 };
 const KEYS = Object.keys(LIMITS) as (keyof FieldSetup)[];
-const DEFAULTS: FieldSetup = { length: 100, width: 60, implementWidth: 1.8, headland: 6, overlapPercent: 5, minTurnRadius: 3.5 };
+const DEFAULTS: FieldSetup = { length: 100, width: 60, implementWidth: 1.8, headland: 10, overlapPercent: 5, minTurnRadius: 3.5 };
 
 function validate(f: FieldSetup): string | null {
   for (const k of KEYS) {

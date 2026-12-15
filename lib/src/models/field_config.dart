@@ -22,7 +22,7 @@ class FieldConfig {
     length: 100,
     width: 60,
     implementWidth: 1.8,
-    headland: 6,
+    headland: 10,
     overlapPercent: 5,
     minTurnRadius: 3.5,
   );
