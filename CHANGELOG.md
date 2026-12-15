@@ -1,5 +1,9 @@
 # Changelog
 
+## 8.3.0 (build 13)
+* New vector logo: launcher icons (adaptive, round, themed monochrome), in-app logo and splash.
+* Website favicon, touch icon and link-preview image.
+
 ## 8.2.0 (build 12)
 * App in English, हिंदी and मराठी (menu ⋮ → Language).
 * Remembers the last field setup and field name between launches.

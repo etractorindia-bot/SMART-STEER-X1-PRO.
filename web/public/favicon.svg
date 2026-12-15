@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024"><defs>
+<linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+  <stop offset="0" stop-color="#0F2D57"/><stop offset="1" stop-color="#051530"/></linearGradient>
+<radialGradient id="glow" cx="0.5" cy="0.62" r="0.55">
+  <stop offset="0" stop-color="#008ACB" stop-opacity="0.45"/><stop offset="1" stop-color="#008ACB" stop-opacity="0"/></radialGradient>
+<linearGradient id="chrome" x1="0" y1="0" x2="0" y2="1">
+  <stop offset="0" stop-color="#FFFFFF"/><stop offset="0.48" stop-color="#E3E9F0"/>
+  <stop offset="0.52" stop-color="#9AA9BC"/><stop offset="1" stop-color="#F5F8FB"/></linearGradient>
+<linearGradient id="rim" x1="0" y1="0" x2="1" y2="1">
+  <stop offset="0" stop-color="#E9EEF4"/><stop offset="0.5" stop-color="#6F8199"/><stop offset="1" stop-color="#DCE3EB"/></linearGradient>
+<linearGradient id="red" x1="0" y1="0" x2="0" y2="1">
+  <stop offset="0" stop-color="#FF4A4F"/><stop offset="0.5" stop-color="#E0262B"/><stop offset="1" stop-color="#A8141A"/></linearGradient>
+<linearGradient id="field" x1="0" y1="0" x2="0" y2="1">
+  <stop offset="0" stop-color="#7ED321"/><stop offset="1" stop-color="#2F8F1F"/></linearGradient>
+<clipPath id="ground"><path d="M150 812 Q512 742 874 812 L874 904 Q512 960 150 904 Z"/></clipPath>
+</defs><rect x="0" y="0" width="1024" height="1024" rx="220" fill="url(#bg)"/><path d="M96 640 Q330 300 900 330 Q470 330 150 690 Z" fill="url(#red)"/><path d="M172.91999999999996 760.0 254.67999999999998 374.71999999999997H446.2Q488.76 374.71999999999997 512.56 382.84Q536.36 390.96 546.1600000000001 407.47999999999996Q555.96 423.99999999999994 555.96 449.2Q555.96 457.59999999999997 555.12 467.12Q554.28 476.64 552.6 487.0Q550.9200000000001 497.35999999999996 548.12 509.12Q544.2 527.5999999999999 539.72 543.8399999999999Q535.24 560.0799999999999 528.52 573.52Q521.8 586.96 510.59999999999997 597.6Q499.4 608.24 480.92 616.0799999999999L502.76 760.0H371.15999999999997L359.96 631.76Q357.72 631.76 355.2 631.76Q352.67999999999995 631.76 349.88 631.76H330.84L303.4 760.0ZM349.32 544.96H372.84Q384.6 544.96 392.16 544.12Q399.72 543.28 404.20000000000005 539.64Q408.68 536.0 411.76 527.88Q414.84000000000003 519.76 417.64 505.76Q419.32 497.35999999999996 420.44 490.91999999999996Q421.56 484.47999999999996 421.56 480.55999999999995Q421.56 474.4 418.76 471.31999999999994Q415.96 468.23999999999995 408.96 467.12Q401.96 466.0 389.08 466.0H366.12ZM590.68 760.0 651.72 473.28H557.64L578.92 374.71999999999997H898.6800000000001L877.4 473.28H782.76L721.72 760.0Z" fill="#FFFFFF"/><rect x="150" y="840" width="724" height="56" rx="28" fill="#7ED321"/></svg>
