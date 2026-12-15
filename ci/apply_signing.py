@@ -1,10 +1,14 @@
 """Point the Android debug signing config (also used by Flutter's release
-build) at ci/debug.keystore so every APK has the same signature."""
-import pathlib, re, sys
+build) at ci/debug.keystore so every APK has the same signature.
+Appended as a separate `android { }` block so the generated file is untouched."""
+import pathlib
 
 gradle = pathlib.Path("android/app/build.gradle.kts")
 src = gradle.read_text()
-block = '''android {
+block = '''
+
+// Added by ci/apply_signing.py: stable signing key for every build.
+android {
     signingConfigs {
         getByName("debug") {
             storeFile = rootProject.file("../ci/debug.keystore")
@@ -13,10 +17,8 @@ block = '''android {
             keyPassword = "android"
         }
     }
+}
 '''
 if "ci/debug.keystore" not in src:
-    new, n = re.subn(r"^android \{\n", block, src, count=1, flags=re.M)
-    if n != 1:
-        sys.exit("could not find 'android {' in build.gradle.kts")
-    gradle.write_text(new)
+    gradle.write_text(src.rstrip() + block)
 print("signing config set")
