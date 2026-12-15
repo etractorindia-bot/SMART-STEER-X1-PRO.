@@ -196,3 +196,17 @@ footer.site { padding: 28px clamp(16px, 4vw, 48px); color: var(--muted); font-si
 .specs td { white-space: normal; }
 .site-nav .btn { white-space: nowrap; }
 @media (max-width: 480px) { .site-nav > b { display: none; } }
+select.lang { width: auto; padding: 6px 10px; font-size: 13px; border-radius: 8px; }
+.faq { display: grid; gap: 12px; margin-top: 24px; max-width: 860px; }
+.faq details summary { cursor: pointer; font-weight: 700; font-size: 16px; list-style: none; display: flex; justify-content: space-between; gap: 12px; }
+.faq details summary::-webkit-details-marker { display: none; }
+.faq details summary::after { content: '+'; color: var(--blue-2); font-size: 20px; line-height: 1; }
+.faq details[open] summary::after { content: '−'; }
+.faq details p { margin: 10px 0 0; }
+.wa {
+  position: fixed; right: 18px; bottom: 18px; z-index: 30; display: inline-flex; gap: 8px; align-items: center;
+  background: #25d366; color: #06301a; font-weight: 800; padding: 12px 18px; border-radius: 99px;
+  box-shadow: 0 10px 30px rgba(0,0,0,.4);
+}
+.wa:hover { text-decoration: none; filter: brightness(1.05); }
+@media (max-width: 480px) { .hide-xs { display: none; } .wa span { display: none; } }

@@ -2,77 +2,66 @@ import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { addDoc, collection, serverTimestamp } from 'firebase/firestore';
 import { contact, db } from '../lib/firebase';
+import { LANGS, TEXT, useLang, type Lang, type SiteText } from '../lib/i18n';
 import FieldMini, { passLines } from '../components/FieldMini';
 
-const FEATURES = [
-  { icon: '↕', title: 'Straight AB lines', text: 'Set field length, width, implement and overlap — the system lays out evenly spaced passes from edge to edge.' },
-  { icon: '↺', title: 'Smart headland turns', text: 'U-turns or bulb turns chosen from your tractor’s turning radius, with a check that turns fit the headland.' },
-  { icon: '▦', title: 'Less overlap, less waste', text: 'Accurate spacing saves seed, fertiliser, diesel and hours — every pass at true implement width.' },
-  { icon: '📡', title: 'Live fleet view', text: 'Owners and dealers see every tractor’s progress, speed and worked acres from any phone or computer.' },
-  { icon: '🧾', title: 'Job reports', text: 'Every job is saved with field size, passes, distance, worked area and time — ready to share on WhatsApp.' },
-  { icon: '🔑', title: 'Licensed per tractor', text: 'Each kit is activated with its own licence key and linked to the owner and the dealer who installed it.' },
-];
-
-const STEPS = [
-  { title: 'Enter the field', text: 'Length, width, headland and your implement width — or load a saved field.' },
-  { title: 'Generate the plan', text: 'Passes and headland turns are planned instantly, with acres and estimated time.' },
-  { title: 'Start the job', text: 'Follow the active guidance line pass by pass; progress is tracked live.' },
-  { title: 'Share the report', text: 'Worked acres, distance and time are saved to the cloud and can be copied.' },
-];
-
+const FEATURE_ICONS = ['↕', '↺', '▦', '📡', '🧾', '🔑'];
 const DEMO_FIELD = { length: 100, width: 60, implementWidth: 6, headland: 8, overlapPercent: 5, minTurnRadius: 3 };
 const DEMO_LINES = passLines(DEMO_FIELD);
+const digits = (s: string) => s.replace(/\D/g, '');
 
 export default function Landing() {
+  const [lang, setLang] = useLang();
+  const t = TEXT[lang];
+  const wa = digits(contact.phone);
+
   return (
     <>
       <nav className="site-nav">
         <img src="/logo.png" alt="RT Smart Steer X1 PRO" />
         <b>ROBOTRAC</b>
         <div className="links">
-          <a href="#features">Features</a>
-          <a href="#how">How it works</a>
-          <a href="#specs">Specifications</a>
-          <a href="#contact">Contact</a>
+          <a href="#features">{t.nav.features}</a>
+          <a href="#how">{t.nav.how}</a>
+          <a href="#specs">{t.nav.specs}</a>
+          <a href="#faq">{t.nav.faq}</a>
+          <a href="#contact">{t.nav.contact}</a>
         </div>
         <div className="spacer" />
-        <Link className="btn ghost small" to="/login">Login</Link>
-        <a className="btn small red" href="#contact">Book a demo</a>
+        <select className="lang" aria-label="Language" value={lang} onChange={(e) => setLang(e.target.value as Lang)}>
+          {LANGS.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
+        </select>
+        <Link className="btn ghost small" to="/login">{t.nav.login}</Link>
+        <a className="btn small red hide-xs" href="#contact">{t.nav.demo}</a>
       </nav>
 
       <header className="hero">
         <div className="hero-grid">
           <div>
-            <div className="eyebrow">Automatic tractor guidance system</div>
+            <div className="eyebrow">{t.hero.eyebrow}</div>
             <h1>
-              Straight lines.<br />Every pass. <em>Every acre.</em>
+              {t.hero.l1}<br />{t.hero.l2} <em>{t.hero.l3}</em>
             </h1>
-            <p className="lead">
-              RT Smart Steer X1 PRO plans your field into perfectly spaced AB lines with headland turns,
-              guides each pass and reports worked acres — built by ROBOTRAC for Indian farms.
-            </p>
+            <p className="lead">{t.hero.lead}</p>
             <div className="row" style={{ marginTop: 24 }}>
-              <a className="btn red" href="#contact">Book a field demo</a>
-              <a className="btn ghost" href="#contact">Become a dealer</a>
+              <a className="btn red" href="#contact">{t.hero.demo}</a>
+              <a className="btn ghost" href="#contact">{t.hero.dealer}</a>
             </div>
             <div className="pill-row">
-              <span className="pill">Works with any implement width</span>
-              <span className="pill">Acres &amp; hectares</span>
-              <span className="pill">Android tablet</span>
-              <span className="pill">Live fleet dashboard</span>
+              {t.hero.pills.map((p) => <span className="pill" key={p}>{p}</span>)}
             </div>
           </div>
-          <img className="shot" src="/splash.png" alt="RT Smart Steer X1 PRO screen" />
+          <img className="shot" src="/splash.png" alt="RT Smart Steer X1 PRO" />
         </div>
       </header>
 
       <section className="block" id="features">
-        <div className="eyebrow">Why X1 PRO</div>
-        <h2>Everything the operator and the owner need</h2>
+        <div className="eyebrow">{t.features.eyebrow}</div>
+        <h2>{t.features.title}</h2>
         <div className="features">
-          {FEATURES.map((f) => (
+          {t.features.items.map((f, i) => (
             <div className="card feature" key={f.title}>
-              <div className="icon" aria-hidden>{f.icon}</div>
+              <div className="icon" aria-hidden>{FEATURE_ICONS[i]}</div>
               <h3>{f.title}</h3>
               <p className="muted">{f.text}</p>
             </div>
@@ -84,10 +73,10 @@ export default function Landing() {
         <section className="block" id="how">
           <div className="hero-grid" style={{ alignItems: 'start' }}>
             <div>
-              <div className="eyebrow">How it works</div>
-              <h2>From empty field to finished job in four steps</h2>
+              <div className="eyebrow">{t.how.eyebrow}</div>
+              <h2>{t.how.title}</h2>
               <div className="steps">
-                {STEPS.map((s) => (
+                {t.how.steps.map((s) => (
                   <div className="card" key={s.title}>
                     <h3>{s.title}</h3>
                     <p className="muted small">{s.text}</p>
@@ -97,15 +86,15 @@ export default function Landing() {
             </div>
             <div className="card device">
               <div className="row" style={{ marginBottom: 10 }}>
-                <b>Example plan · 100 × 60 m</b>
+                <b>{t.how.example}</b>
                 <div className="spacer" />
-                <span className="badge green"><span className="dot" />WORKING</span>
+                <span className="badge green"><span className="dot" />{t.how.working}</span>
               </div>
               <FieldMini field={DEMO_FIELD} passesDone={4} x={DEMO_LINES[4]} y={60} heading={Math.PI / 2} working />
               <div className="stats">
-                <div><b>1.48 ac</b><span>Field</span></div>
-                <div><b>{DEMO_LINES.length}</b><span>Passes</span></div>
-                <div><b>{(DEMO_LINES[1] - DEMO_LINES[0]).toFixed(1)} m</b><span>Spacing</span></div>
+                <div><b>1.48 ac</b><span>{t.how.field}</span></div>
+                <div><b>{DEMO_LINES.length}</b><span>{t.how.passes}</span></div>
+                <div><b>{(DEMO_LINES[1] - DEMO_LINES[0]).toFixed(1)} m</b><span>{t.how.spacing}</span></div>
               </div>
             </div>
           </div>
@@ -113,54 +102,68 @@ export default function Landing() {
       </div>
 
       <section className="block" id="specs">
-        <div className="eyebrow">Specifications</div>
-        <h2>Guidance software</h2>
+        <div className="eyebrow">{t.specs.eyebrow}</div>
+        <h2>{t.specs.title}</h2>
         <div className="card table-wrap specs" style={{ marginTop: 20 }}>
           <table>
             <tbody>
-              <tr><td>Guidance pattern</td><td>Straight AB lines, serpentine (back-and-forth)</td></tr>
-              <tr><td>Headland turns</td><td>U-turn or bulb (omega) turn, automatic from minimum turning radius</td></tr>
-              <tr><td>Field size</td><td>Up to 5 km × 5 km, up to 2,000 passes</td></tr>
-              <tr><td>Implement width</td><td>0.3 m – 30 m, overlap 0 – 50 %</td></tr>
-              <tr><td>Units</td><td>Metres, acres, hectares, km/h</td></tr>
-              <tr><td>Display</td><td>Android phone or tablet, landscape, screen stays on</td></tr>
-              <tr><td>Cloud</td><td>Live fleet, saved fields, job reports, licences, dealer accounts</td></tr>
+              {t.specs.rows.map(([k, v]) => <tr key={k}><td>{k}</td><td>{v}</td></tr>)}
             </tbody>
           </table>
         </div>
       </section>
 
       <div className="band">
-        <section className="block" id="contact">
-          <div className="contact-grid">
-            <div>
-              <div className="eyebrow">Contact</div>
-              <h2>See it working on your field</h2>
-              <p className="muted">
-                Leave your number and our team will call you to arrange a demo, dealer partnership or support.
-              </p>
-              <ul className="checks">
-                <li>Free demonstration on your own field</li>
-                <li>Dealer and service partnerships across India</li>
-                <li>Installation, training and support for every kit</li>
-              </ul>
-              {contact.phone && <p>📞 <a href={`tel:${contact.phone.replace(/\s/g, '')}`}>{contact.phone}</a></p>}
-              {contact.email && <p>✉ <a href={`mailto:${contact.email}`}>{contact.email}</a></p>}
-            </div>
-            <EnquiryForm />
+        <section className="block" id="faq">
+          <div className="eyebrow">{t.faq.eyebrow}</div>
+          <h2>{t.faq.title}</h2>
+          <div className="faq">
+            {t.faq.items.map((q) => (
+              <details className="card" key={q.title}>
+                <summary>{q.title}</summary>
+                <p className="muted">{q.text}</p>
+              </details>
+            ))}
           </div>
         </section>
       </div>
 
+      <section className="block" id="contact">
+        <div className="contact-grid">
+          <div>
+            <div className="eyebrow">{t.contact.eyebrow}</div>
+            <h2>{t.contact.title}</h2>
+            <p className="muted">{t.contact.lead}</p>
+            <ul className="checks">
+              {t.contact.points.map((p) => <li key={p}>{p}</li>)}
+            </ul>
+            {contact.phone && <p>📞 <a href={`tel:${digits(contact.phone)}`}>{contact.phone}</a></p>}
+            {contact.email && <p>✉ <a href={`mailto:${contact.email}`}>{contact.email}</a></p>}
+          </div>
+          <EnquiryForm t={t.contact} key={lang} />
+        </div>
+      </section>
+
       <footer className="site">
-        © {new Date().getFullYear()} ROBOTRAC · RT Smart Steer X1 PRO ·{' '}
-        <Link to="/login">Owner &amp; dealer login</Link>
+        © {new Date().getFullYear()} ROBOTRAC · RT Smart Steer X1 PRO · <Link to="/login">{t.footer}</Link>
       </footer>
+
+      {wa.length >= 10 && (
+        <a
+          className="wa"
+          href={`https://wa.me/${wa}?text=${encodeURIComponent('Hello ROBOTRAC, I want to know about RT Smart Steer X1 PRO.')}`}
+          target="_blank"
+          rel="noreferrer"
+          aria-label={t.contact.whatsapp}
+        >
+          💬 <span>{t.contact.whatsapp}</span>
+        </a>
+      )}
     </>
   );
 }
 
-function EnquiryForm() {
+function EnquiryForm({ t }: { t: SiteText['contact'] }) {
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -169,14 +172,8 @@ function EnquiryForm() {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     const value = (k: string) => String(f.get(k) ?? '').trim();
-    if (value('name').length < 2 || value('phone').replace(/\D/g, '').length < 7) {
-      setError('Please enter your name and a valid phone number.');
-      return;
-    }
-    if (!db) {
-      setError('Online form is not active yet — please call or email us.');
-      return;
-    }
+    if (value('name').length < 2 || digits(value('phone')).length < 7) return setError(t.errRequired);
+    if (!db) return setError(t.errOffline);
     setBusy(true);
     setError('');
     try {
@@ -192,7 +189,7 @@ function EnquiryForm() {
       });
       setSent(true);
     } catch {
-      setError('Could not send. Please check your connection and try again.');
+      setError(t.errSend);
     } finally {
       setBusy(false);
     }
@@ -201,8 +198,8 @@ function EnquiryForm() {
   if (sent) {
     return (
       <div className="card">
-        <h3>Thank you!</h3>
-        <p className="muted">We have your details and will call you soon.</p>
+        <h3>{t.thanks}</h3>
+        <p className="muted">{t.thanksText}</p>
       </div>
     );
   }
@@ -210,24 +207,24 @@ function EnquiryForm() {
   return (
     <form className="card form" onSubmit={submit}>
       <div className="two">
-        <label className="field">Name *<input name="name" autoComplete="name" required /></label>
-        <label className="field">Mobile *<input name="phone" type="tel" autoComplete="tel" required /></label>
+        <label className="field">{t.name} *<input name="name" autoComplete="name" required /></label>
+        <label className="field">{t.mobile} *<input name="phone" type="tel" autoComplete="tel" required /></label>
       </div>
       <div className="two">
-        <label className="field">Email<input name="email" type="email" autoComplete="email" /></label>
-        <label className="field">Village / City<input name="village" /></label>
+        <label className="field">{t.email}<input name="email" type="email" autoComplete="email" /></label>
+        <label className="field">{t.village}<input name="village" /></label>
       </div>
       <label className="field">
-        I am interested in
+        {t.interest}
         <select name="type" defaultValue="demo">
-          <option value="demo">A field demo</option>
-          <option value="dealer">Becoming a dealer</option>
-          <option value="support">Support for my kit</option>
+          <option value="demo">{t.optDemo}</option>
+          <option value="dealer">{t.optDealer}</option>
+          <option value="support">{t.optSupport}</option>
         </select>
       </label>
-      <label className="field">Message<textarea name="message" rows={3} /></label>
+      <label className="field">{t.message}<textarea name="message" rows={3} /></label>
       {error && <div className="error">{error}</div>}
-      <button className="btn red" disabled={busy}>{busy ? 'Sending…' : 'Send enquiry'}</button>
+      <button className="btn red" disabled={busy}>{busy ? t.sending : t.send}</button>
     </form>
   );
 }
