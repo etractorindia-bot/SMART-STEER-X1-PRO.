@@ -57,6 +57,8 @@ jobs:
           FB_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
           FB_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
         run: |
+          # Same signing key on every build, so updates install over the old app.
+          mkdir -p ~/.android && cp ci/debug.keystore ~/.android/debug.keystore
           DEFINES="--dart-define=FB_API_KEY=$FB_API_KEY --dart-define=FB_PROJECT_ID=$FB_PROJECT_ID"
           if [ -z "$FB_API_KEY" ]; then echo "::notice::Firebase secrets not set — building with cloud sync off"; fi
           flutter build apk --debug $DEFINES

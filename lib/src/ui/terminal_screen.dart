@@ -9,8 +9,10 @@ import '../models/field_config.dart';
 import '../planning/coverage_planner.dart';
 import '../simulation/simulation_controller.dart';
 import 'field_painter.dart';
+import '../settings.dart';
 import 'account_screen.dart';
 import 'format.dart';
+import 'strings.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -27,9 +29,9 @@ class _TerminalScreenState extends State<TerminalScreen>
   final Map<ConfigField, TextEditingController> _inputs = {
     for (final f in ConfigField.values)
       f: TextEditingController(
-          text: formatNumber(FieldConfig.defaults.valueOf(f))),
+          text: formatNumber((settings.lastConfig ?? FieldConfig.defaults).valueOf(f))),
   };
-  final TextEditingController _fieldName = TextEditingController(text: 'Field 1');
+  final TextEditingController _fieldName = TextEditingController(text: settings.lastFieldName);
   late final CloudSync _sync;
   final TransformationController _zoom = TransformationController();
   SimState _lastState = SimState.idle;
@@ -52,7 +54,7 @@ class _TerminalScreenState extends State<TerminalScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _sim.load(FieldConfig.defaults);
+    _sim.load(settings.lastConfig ?? FieldConfig.defaults);
     _sync = CloudSync(
       sim: _sim,
       fieldName: () => _fieldName.text.trim().isEmpty ? 'Field' : _fieldName.text.trim(),
@@ -78,12 +80,11 @@ class _TerminalScreenState extends State<TerminalScreen>
       context: context,
       builder: (context) => AlertDialog(
         icon: const Icon(Icons.verified, color: RtColors.ok, size: 40),
-        title: const Text('Field complete'),
+        title: Text(tr('Field complete')),
         content: Text(
-          '${p.passCount} passes · ${formatDistance(_sim.distance)}\n'
-          'Worked ${formatAcres(_sim.workedAreaM2)} (${formatHectares(_sim.workedAreaM2)})\n'
-          'Field time ${formatDuration(_sim.totalMissionSeconds)} at '
-          '${_sim.speedKmh.toStringAsFixed(1)} km/h',
+          '${tr('{n} passes · {d}', {'n': p.passCount, 'd': formatDistance(_sim.distance)})}\n'
+          '${tr('Worked {a} ({h})', {'a': formatAcres(_sim.workedAreaM2), 'h': formatHectares(_sim.workedAreaM2)})}\n'
+          '${tr('Field time {t} at {v} km/h', {'t': formatDuration(_sim.totalMissionSeconds), 'v': _sim.speedKmh.toStringAsFixed(1)})}',
           textAlign: TextAlign.center,
         ),
         actions: [
@@ -92,9 +93,9 @@ class _TerminalScreenState extends State<TerminalScreen>
               Navigator.of(context).pop();
               _copyReport();
             },
-            child: const Text('Copy report'),
+            child: Text(tr('Copy report')),
           ),
-          FilledButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Done')),
+          FilledButton(onPressed: () => Navigator.of(context).pop(), child: Text(tr('Done'))),
         ],
       ),
     );
@@ -109,22 +110,22 @@ class _TerminalScreenState extends State<TerminalScreen>
     Color color;
     switch (_sim.state) {
       case SimState.completed:
-        (cue, icon, color) = ('Field complete', Icons.flag, RtColors.ok);
+        (cue, icon, color) = (tr('Field complete'), Icons.flag, RtColors.ok);
       case SimState.idle || SimState.ready:
-        (cue, icon, color) = ('Ready at A', Icons.navigation, RtColors.blue);
+        (cue, icon, color) = (tr('Ready at A'), Icons.navigation, RtColors.blue);
       case SimState.paused:
-        (cue, icon, color) = ('Paused', Icons.pause_circle, RtColors.amber);
+        (cue, icon, color) = (tr('Paused'), Icons.pause_circle, RtColors.amber);
       case SimState.running:
         if (_sim.isWorking) {
           final left = pass.endDistance - d;
           final last = pass.index == plan.passCount - 1;
           (cue, icon, color) = (
-            last ? 'Finish in ${left.toStringAsFixed(0)} m' : 'Turn in ${left.toStringAsFixed(0)} m',
+            tr(last ? 'Finish in {m} m' : 'Turn in {m} m', {'m': left.toStringAsFixed(0)}),
             Icons.straight,
             RtColors.swath,
           );
         } else {
-          (cue, icon, color) = ('Turning — lift implement', Icons.u_turn_right, RtColors.amber);
+          (cue, icon, color) = (tr('Turning — lift implement'), Icons.u_turn_right, RtColors.amber);
         }
     }
     return Container(
@@ -140,7 +141,7 @@ class _TerminalScreenState extends State<TerminalScreen>
         crossAxisAlignment: CrossAxisAlignment.end,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text('PASS ${pass.index + 1} / ${plan.passCount}',
+          Text(tr('PASS {p} / {n}', {'p': pass.index + 1, 'n': plan.passCount}),
               style: TextStyle(fontSize: _shortScreen ? 15 : 20, fontWeight: FontWeight.w800,
                   fontFeatures: const [FontFeature.tabularFigures()])),
           const SizedBox(height: 2),
@@ -204,14 +205,15 @@ class _TerminalScreenState extends State<TerminalScreen>
     final errors = config.validate();
     setState(() => _errors = errors);
     if (errors.isNotEmpty) {
-      _toast('Check the highlighted values');
+      _toast(tr('Check the highlighted values'));
       return;
     }
     _sim.load(config);
+    settings.rememberField(_fieldName.text.trim(), config);
     final plan = _sim.plan!;
     _toast(plan.turnsFitHeadland
-        ? 'Plan ready: ${plan.passCount} passes'
-        : 'Plan ready — turns need a ${plan.requiredHeadland.toStringAsFixed(1)} m headland');
+        ? tr('Plan ready: {n} passes', {'n': plan.passCount})
+        : tr('Plan ready — turns need a {h} m headland', {'h': plan.requiredHeadland.toStringAsFixed(1)}));
   }
 
   void _resetDefaults() {
@@ -233,7 +235,7 @@ class _TerminalScreenState extends State<TerminalScreen>
 
   Future<void> _copyReport() async {
     await Clipboard.setData(ClipboardData(text: _buildReport()));
-    if (mounted) _toast('Mission report copied to clipboard');
+    if (mounted) _toast(tr('Mission report copied to clipboard'));
   }
 
   String _buildReport() {
@@ -280,12 +282,12 @@ class _TerminalScreenState extends State<TerminalScreen>
 
   Widget _cloudChip() {
     final (String label, Color color, IconData icon) = switch (cloud.status) {
-      CloudStatus.disabled => ('CLOUD OFF', Colors.white38, Icons.cloud_off),
-      CloudStatus.signedOut => ('SIGN IN', RtColors.amber, Icons.cloud_outlined),
-      CloudStatus.needsLicence => ('ACTIVATE', RtColors.amber, Icons.key),
+      CloudStatus.disabled => (tr('CLOUD OFF'), Colors.white38, Icons.cloud_off),
+      CloudStatus.signedOut => (tr('SIGN IN'), RtColors.amber, Icons.cloud_outlined),
+      CloudStatus.needsLicence => (tr('ACTIVATE'), RtColors.amber, Icons.key),
       CloudStatus.ready => cloud.lastError == null
-          ? ('CLOUD', RtColors.ok, Icons.cloud_done)
-          : ('CLOUD ERR', RtColors.amber, Icons.cloud_sync),
+          ? (tr('CLOUD'), RtColors.ok, Icons.cloud_done)
+          : (tr('CLOUD ERR'), RtColors.amber, Icons.cloud_sync),
     };
     return InkWell(
       borderRadius: BorderRadius.circular(20),
@@ -303,12 +305,12 @@ class _TerminalScreenState extends State<TerminalScreen>
     final errors = config.validate();
     if (errors.isNotEmpty) {
       setState(() => _errors = errors);
-      _toast('Fix the highlighted values first');
+      _toast(tr('Fix the highlighted values first'));
       return;
     }
     try {
       await cloud.saveField(_fieldName.text, config);
-      if (mounted) _toast('Field saved to cloud');
+      if (mounted) _toast(tr('Field saved to cloud'));
     } on CloudException catch (e) {
       if (mounted) _toast(e.message);
     }
@@ -318,7 +320,7 @@ class _TerminalScreenState extends State<TerminalScreen>
     final picked = await showDialog<CloudField>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Cloud fields'),
+        title: Text(tr('Cloud fields')),
         content: SizedBox(
           width: 420,
           height: 320,
@@ -331,7 +333,7 @@ class _TerminalScreenState extends State<TerminalScreen>
               if (snap.hasError) return Center(child: Text('${snap.error}'));
               final fields = snap.data ?? const <CloudField>[];
               if (fields.isEmpty) {
-                return const Center(child: Text('No saved fields yet.'));
+                return Center(child: Text(tr('No saved fields yet.')));
               }
               return ListView.separated(
                 itemCount: fields.length,
@@ -352,7 +354,7 @@ class _TerminalScreenState extends State<TerminalScreen>
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(tr('Cancel'))),
         ],
       ),
     );
@@ -408,7 +410,7 @@ class _TerminalScreenState extends State<TerminalScreen>
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Close'),
+            child: Text(tr('Close')),
           ),
         ],
       ),
@@ -417,7 +419,7 @@ class _TerminalScreenState extends State<TerminalScreen>
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-        listenable: Listenable.merge([_sim, cloud]),
+        listenable: Listenable.merge([_sim, cloud, settings]),
         builder: (context, _) => Scaffold(
           appBar: _appBar(),
           body: SafeArea(
@@ -469,7 +471,7 @@ class _TerminalScreenState extends State<TerminalScreen>
         actions: [
           Center(
             child: StatusChip(
-              label: _stateLabel(_sim.state),
+              label: tr(_stateLabel(_sim.state)),
               color: _stateColor(_sim.state),
               icon: _sim.isRunning ? Icons.play_arrow : Icons.circle,
             ),
@@ -477,17 +479,37 @@ class _TerminalScreenState extends State<TerminalScreen>
           const SizedBox(width: 8),
           Center(child: _cloudChip()),
           const SizedBox(width: 8),
-          const Center(
+          Center(
             child: StatusChip(
-              label: 'RTK OFFLINE',
+              label: tr('RTK OFFLINE'),
               color: Colors.white54,
               icon: Icons.satellite_alt,
             ),
           ),
-          IconButton(
-            tooltip: 'About',
-            icon: const Icon(Icons.info_outline),
-            onPressed: _showAbout,
+          PopupMenuButton<Object>(
+            tooltip: 'Menu',
+            icon: const Icon(Icons.more_vert),
+            onSelected: (v) {
+              if (v is AppLang) {
+                settings.setLang(v);
+              } else {
+                _showAbout();
+              }
+            },
+            itemBuilder: (context) => [
+              PopupMenuItem<Object>(
+                enabled: false,
+                child: Text(tr('Language'), style: const TextStyle(fontSize: 12)),
+              ),
+              for (final l in AppLang.values)
+                CheckedPopupMenuItem<Object>(
+                  value: l,
+                  checked: settings.lang == l,
+                  child: Text(langNames[l]!),
+                ),
+              const PopupMenuDivider(),
+              PopupMenuItem<Object>(value: 'about', child: Text(tr('About'))),
+            ],
           ),
         ],
       );
@@ -502,7 +524,7 @@ class _TerminalScreenState extends State<TerminalScreen>
       child: ListView(
         padding: const EdgeInsets.all(12),
         children: [
-          const SectionTitle('FIELD SETUP'),
+          SectionTitle(tr('FIELD SETUP')),
           Padding(
             padding: const EdgeInsets.only(bottom: 10),
             child: TextField(
@@ -510,20 +532,20 @@ class _TerminalScreenState extends State<TerminalScreen>
               enabled: editable,
               maxLength: 80,
               textCapitalization: TextCapitalization.words,
-              decoration: const InputDecoration(labelText: 'Field name', counterText: ''),
+              decoration: InputDecoration(labelText: tr('Field name'), counterText: ''),
             ),
           ),
           for (final f in ConfigField.values) _input(f, editable),
           if (_configDirty && plan != null && _errors.isEmpty)
-            const Padding(
-              padding: EdgeInsets.only(bottom: 8),
-              child: Text('Values changed — generate to update the plan.',
-                  style: TextStyle(fontSize: 12, color: RtColors.amber)),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(tr('Values changed — generate to update the plan.'),
+                  style: const TextStyle(fontSize: 12, color: RtColors.amber)),
             ),
           FilledButton.icon(
             onPressed: editable ? _generate : null,
             icon: const Icon(Icons.route),
-            label: const Text('Generate AB plan'),
+            label: Text(tr('Generate AB plan')),
           ),
           const SizedBox(height: 6),
           if (cloud.enabled)
@@ -532,7 +554,7 @@ class _TerminalScreenState extends State<TerminalScreen>
                 child: OutlinedButton.icon(
                   onPressed: editable && cloud.signedIn && !cloud.busy ? _saveFieldToCloud : null,
                   icon: const Icon(Icons.cloud_upload_outlined, size: 18),
-                  label: const Text('Save'),
+                  label: Text(tr('Save')),
                 ),
               ),
               const SizedBox(width: 8),
@@ -540,30 +562,30 @@ class _TerminalScreenState extends State<TerminalScreen>
                 child: OutlinedButton.icon(
                   onPressed: editable && cloud.signedIn ? _openCloudFields : null,
                   icon: const Icon(Icons.cloud_download_outlined, size: 18),
-                  label: const Text('Load'),
+                  label: Text(tr('Load')),
                 ),
               ),
             ]),
           TextButton(
             onPressed: editable ? _resetDefaults : null,
-            child: const Text('Restore defaults'),
+            child: Text(tr('Restore defaults')),
           ),
           if (plan != null) ...[
             const Divider(height: 24),
-            const SectionTitle('PLAN'),
-            _kv('Passes', '${plan.passCount}'),
-            _kv('Pass length', '${plan.passLength.toStringAsFixed(1)} m'),
-            _kv('Spacing', '${plan.spacing.toStringAsFixed(2)} m'),
-            _kv('Eff. overlap',
+            SectionTitle(tr('PLAN')),
+            _kv(tr('Passes'), '${plan.passCount}'),
+            _kv(tr('Pass length'), '${plan.passLength.toStringAsFixed(1)} m'),
+            _kv(tr('Spacing'), '${plan.spacing.toStringAsFixed(2)} m'),
+            _kv(tr('Eff. overlap'),
                 '${plan.effectiveOverlapPercent.toStringAsFixed(1)} %'),
             _kv(
-                'Turns',
+                tr('Turns'),
                 switch (plan.turnType) {
-                  TurnType.uTurn => '${plan.turnCount} × U-turn',
-                  TurnType.omega => '${plan.turnCount} × bulb',
-                  TurnType.none => 'none',
+                  TurnType.uTurn => tr('{n} × U-turn', {'n': plan.turnCount}),
+                  TurnType.omega => tr('{n} × bulb', {'n': plan.turnCount}),
+                  TurnType.none => tr('none'),
                 }),
-            _kv('Total path', formatDistance(plan.totalDistance)),
+            _kv(tr('Total path'), formatDistance(plan.totalDistance)),
             const SizedBox(height: 8),
             _headlandCheck(plan),
           ],
@@ -591,7 +613,7 @@ class _TerminalScreenState extends State<TerminalScreen>
         }),
         onSubmitted: f == ConfigField.values.last ? (_) => _generate() : null,
         decoration: InputDecoration(
-          labelText: label,
+          labelText: tr(label),
           suffixText: unit,
           errorText: _errors[f],
           errorMaxLines: 2,
@@ -616,11 +638,11 @@ class _TerminalScreenState extends State<TerminalScreen>
     final ok = plan.turnsFitHeadland;
     final color = ok ? RtColors.ok : RtColors.amber;
     final text = plan.turnType == TurnType.none
-        ? 'Single pass — no turns needed.'
+        ? tr('Single pass — no turns needed.')
         : ok
-            ? 'Turns fit inside the ${formatNumber(plan.config.headland)} m headland.'
-            : 'Turns need a ${plan.requiredHeadland.toStringAsFixed(1)} m headland. '
-                'Increase the headland or use a skip-row pattern.';
+            ? tr('Turns fit inside the {h} m headland.', {'h': formatNumber(plan.config.headland)})
+            : tr('Turns need a {h} m headland. Increase the headland or use a skip-row pattern.',
+                {'h': plan.requiredHeadland.toStringAsFixed(1)});
     return Container(
       padding: const EdgeInsets.all(8),
       decoration: BoxDecoration(
@@ -655,10 +677,10 @@ class _TerminalScreenState extends State<TerminalScreen>
               color: RtColors.amber.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(6),
             ),
-            child: const Text(
-              'SIMULATION ONLY — STEERING OUTPUT DISABLED',
+            child: Text(
+              tr('SIMULATION ONLY — STEERING OUTPUT DISABLED'),
               textAlign: TextAlign.center,
-              style: TextStyle(
+              style: const TextStyle(
                 color: RtColors.amber,
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
@@ -669,7 +691,7 @@ class _TerminalScreenState extends State<TerminalScreen>
           const SizedBox(height: 6),
           Expanded(
             child: plan == null
-                ? const Center(child: Text('Generate a plan to begin'))
+                ? Center(child: Text(tr('Generate a plan to begin')))
                 : Stack(
                     children: [
                       Positioned.fill(
@@ -703,21 +725,21 @@ class _TerminalScreenState extends State<TerminalScreen>
                               ? FilledButton.tonalIcon(
                                   onPressed: () => _zoom.value = Matrix4.identity(),
                                   icon: const Icon(Icons.zoom_out_map, size: 18),
-                                  label: const Text('Fit'),
+                                  label: Text(tr('Fit')),
                                 )
-                              : const Text('Pinch to zoom',
+                              : Text(tr('Pinch to zoom'),
                                   style: TextStyle(fontSize: 11, color: Colors.white38)),
                         ),
                       ),
                       if (!_shortScreen)
-                      const Positioned(
+                      Positioned(
                         left: 8,
                         bottom: 6,
                         child: Wrap(spacing: 10, children: [
-                          LegendDot(RtColors.blue, 'A'),
-                          LegendDot(RtColors.red, 'B'),
-                          LegendDot(RtColors.swath, 'Worked'),
-                          LegendDot(RtColors.amber, 'Active line'),
+                          const LegendDot(RtColors.blue, 'A'),
+                          const LegendDot(RtColors.red, 'B'),
+                          LegendDot(RtColors.swath, tr('Worked')),
+                          LegendDot(RtColors.amber, tr('Active line')),
                         ]),
                       ),
                     ],
@@ -744,55 +766,55 @@ class _TerminalScreenState extends State<TerminalScreen>
       child: ListView(
         padding: const EdgeInsets.all(12),
         children: [
-          const SectionTitle('MISSION'),
+          SectionTitle(tr('MISSION')),
           _statRow(
             StatTile(
-              label: 'PROGRESS',
+              label: tr('PROGRESS'),
               value: '${(_sim.progress * 100).toStringAsFixed(1)}%',
               sub: plan == null
                   ? null
-                  : 'Pass ${_sim.currentPass} / ${plan.passCount}',
+                  : tr('Pass {p} / {n}', {'p': _sim.currentPass, 'n': plan.passCount}),
             ),
             StatTile(
-              label: 'SPEED',
+              label: tr('SPEED'),
               value: _sim.currentSpeedKmh.toStringAsFixed(1),
               sub: _sim.isRunning
-                  ? (working ? 'km/h · working' : 'km/h · turning')
+                  ? (working ? tr('km/h · working') : tr('km/h · turning'))
                   : 'km/h',
               color: working && _sim.isRunning ? RtColors.swath : null,
             ),
           ),
           _statRow(
             StatTile(
-              label: 'FIELD',
+              label: tr('FIELD'),
               value: plan == null ? '--' : formatAcres(plan.config.areaM2),
               sub: plan == null ? null : formatHectares(plan.config.areaM2),
             ),
             StatTile(
-              label: 'WORKED',
+              label: tr('WORKED'),
               value: formatAcres(_sim.workedAreaM2),
               sub: formatHectares(_sim.workedAreaM2),
             ),
           ),
           _statRow(
             StatTile(
-              label: 'DISTANCE',
+              label: tr('DISTANCE'),
               value: formatDistance(_sim.distance),
               sub: plan == null
                   ? null
-                  : 'of ${formatDistance(plan.totalDistance)}',
+                  : tr('of {x}', {'x': formatDistance(plan.totalDistance)}),
             ),
             StatTile(
-              label: 'TIME LEFT',
+              label: tr('TIME LEFT'),
               value: plan == null ? '--' : formatDuration(_sim.remainingSeconds),
               sub: plan == null
                   ? null
-                  : 'of ${formatDuration(_sim.totalMissionSeconds)}',
+                  : tr('of {x}', {'x': formatDuration(_sim.totalMissionSeconds)}),
             ),
           ),
           const SizedBox(height: 12),
           Row(children: [
-            const Text('Target speed', style: TextStyle(fontSize: 13)),
+            Text(tr('Target speed'), style: const TextStyle(fontSize: 13)),
             const Spacer(),
             Text('${_sim.speedKmh.toStringAsFixed(1)} km/h',
                 style: const TextStyle(fontWeight: FontWeight.w700)),
@@ -805,7 +827,7 @@ class _TerminalScreenState extends State<TerminalScreen>
             label: '${_sim.speedKmh.toStringAsFixed(1)} km/h',
             onChanged: _sim.setSpeed,
           ),
-          const Text('Simulation rate', style: TextStyle(fontSize: 13)),
+          Text(tr('Simulation rate'), style: const TextStyle(fontSize: 13)),
           const SizedBox(height: 6),
           SegmentedButton<int>(
             showSelectedIcon: false,
@@ -827,7 +849,7 @@ class _TerminalScreenState extends State<TerminalScreen>
                     ? _sim.reset
                     : null,
                 icon: const Icon(Icons.restart_alt, size: 18),
-                label: const Text('Reset'),
+                label: Text(tr('Reset')),
               ),
             ),
             const SizedBox(width: 8),
@@ -835,7 +857,7 @@ class _TerminalScreenState extends State<TerminalScreen>
               child: OutlinedButton.icon(
                 onPressed: hasPlan ? _copyReport : null,
                 icon: const Icon(Icons.copy_all, size: 18),
-                label: const Text('Report'),
+                label: Text(tr('Report')),
               ),
             ),
           ]),
@@ -861,11 +883,11 @@ class _TerminalScreenState extends State<TerminalScreen>
   Widget _primaryButton(bool hasPlan) {
     final (IconData icon, String label, VoidCallback? action) =
         switch (_sim.state) {
-      SimState.idle => (Icons.play_arrow, 'Start simulation', null),
-      SimState.ready => (Icons.play_arrow, 'Start simulation', _sim.start),
-      SimState.running => (Icons.pause, 'Pause', _sim.pause),
-      SimState.paused => (Icons.play_arrow, 'Resume', _sim.start),
-      SimState.completed => (Icons.replay, 'Run again', _sim.start),
+      SimState.idle => (Icons.play_arrow, tr('Start simulation'), null),
+      SimState.ready => (Icons.play_arrow, tr('Start simulation'), _sim.start),
+      SimState.running => (Icons.pause, tr('Pause'), _sim.pause),
+      SimState.paused => (Icons.play_arrow, tr('Resume'), _sim.start),
+      SimState.completed => (Icons.replay, tr('Run again'), _sim.start),
     };
     return FilledButton.icon(
       onPressed: hasPlan ? action : null,

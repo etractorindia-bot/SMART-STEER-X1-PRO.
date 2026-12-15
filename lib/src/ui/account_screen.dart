@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../cloud/cloud_service.dart';
 import '../cloud/firebase_rest.dart';
+import '../settings.dart';
+import 'strings.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -44,9 +46,9 @@ class _AccountScreenState extends State<AccountScreen> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-        listenable: cloud,
+        listenable: Listenable.merge([cloud, settings]),
         builder: (context, _) => Scaffold(
-          appBar: AppBar(title: const Text('X1 PRO Cloud account')),
+          appBar: AppBar(title: Text(tr('X1 PRO Cloud account'))),
           body: SafeArea(
             child: Center(
               child: ConstrainedBox(
@@ -85,14 +87,14 @@ class _AccountScreenState extends State<AccountScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SectionTitle(_register ? 'CREATE ACCOUNT' : 'SIGN IN'),
+            SectionTitle(_register ? tr('Create account').toUpperCase() : tr('Sign in').toUpperCase()),
             if (_register) ...[
-              TextField(controller: _name, decoration: const InputDecoration(labelText: 'Full name')),
+              TextField(controller: _name, decoration: InputDecoration(labelText: tr('Full name'))),
               const SizedBox(height: 10),
               TextField(
                 controller: _phone,
                 keyboardType: TextInputType.phone,
-                decoration: const InputDecoration(labelText: 'Mobile'),
+                decoration: InputDecoration(labelText: tr('Mobile')),
               ),
               const SizedBox(height: 10),
             ],
@@ -100,14 +102,14 @@ class _AccountScreenState extends State<AccountScreen> {
               controller: _email,
               keyboardType: TextInputType.emailAddress,
               autocorrect: false,
-              decoration: const InputDecoration(labelText: 'Email'),
+              decoration: InputDecoration(labelText: tr('Email')),
             ),
             const SizedBox(height: 10),
             TextField(
               controller: _password,
               obscureText: _hidePassword,
               decoration: InputDecoration(
-                labelText: 'Password',
+                labelText: tr('Password'),
                 suffixIcon: IconButton(
                   icon: Icon(_hidePassword ? Icons.visibility : Icons.visibility_off),
                   onPressed: () => setState(() => _hidePassword = !_hidePassword),
@@ -126,10 +128,10 @@ class _AccountScreenState extends State<AccountScreen> {
                         'Signed in',
                       ),
               child: Text(cloud.busy
-                  ? 'Please wait…'
+                  ? tr('Please wait…')
                   : _register
-                      ? 'Create account'
-                      : 'Sign in'),
+                      ? tr('Create account')
+                      : tr('Sign in')),
             ),
             TextButton(
               onPressed: () => setState(() => _register = !_register),
@@ -165,7 +167,7 @@ class _AccountScreenState extends State<AccountScreen> {
             onPressed: () async {
               await cloud.signOut();
             },
-            child: const Text('Sign out'),
+            child: Text(tr('Sign out')),
           ),
         ],
       ),
@@ -176,7 +178,7 @@ class _AccountScreenState extends State<AccountScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const SectionTitle('ACTIVATE THIS TRACTOR'),
+            SectionTitle(tr('ACTIVATE THIS TRACTOR')),
             const Text(
               'Enter the licence key supplied with your X1 PRO kit. '
               'One key works on one tablet.',
@@ -187,8 +189,8 @@ class _AccountScreenState extends State<AccountScreen> {
               controller: _key,
               textCapitalization: TextCapitalization.characters,
               autocorrect: false,
-              decoration: const InputDecoration(
-                labelText: 'Licence key',
+              decoration: InputDecoration(
+                labelText: tr('Licence key'),
                 hintText: 'XXXX-XXXX-XXXX-XXXX',
               ),
             ),
@@ -205,7 +207,7 @@ class _AccountScreenState extends State<AccountScreen> {
                   : () => _guard(() => cloud.activateLicence(_key.text, _tractor.text),
                       'Tractor activated — live sync on'),
               icon: const Icon(Icons.key),
-              label: Text(cloud.busy ? 'Activating…' : 'Activate'),
+              label: Text(cloud.busy ? tr('Please wait…') : tr('Activate')),
             ),
           ],
         ),
@@ -217,7 +219,7 @@ class _AccountScreenState extends State<AccountScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const SectionTitle('THIS TRACTOR'),
+          SectionTitle(tr('THIS TRACTOR')),
           Row(children: [
             const Icon(Icons.agriculture, color: RtColors.ok),
             const SizedBox(width: 8),

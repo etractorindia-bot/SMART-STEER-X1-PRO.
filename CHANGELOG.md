@@ -1,5 +1,12 @@
 # Changelog
 
+## 8.2.0 (build 12)
+* App in English, हिंदी and मराठी (menu ⋮ → Language).
+* Remembers the last field setup and field name between launches.
+* Cab HUD (pass, turn-in distance), pinch-zoom map, field-complete dialog.
+* Phone layout: setup panel hidden by default; turns kept in view; default headland 10 m.
+* Stable signing key: future APKs install over this one without uninstalling.
+
 ## 8.1.0 (build 11)
 * X1 PRO Cloud: Firebase backend with role-based security rules (admin, dealer, operator).
 * App: account sign-in, licence activation, save/load fields, live telemetry, job reports.

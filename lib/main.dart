@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import 'src/app_info.dart';
 import 'src/cloud/cloud_service.dart';
+import 'src/settings.dart';
 import 'src/ui/splash_screen.dart';
 import 'src/ui/theme.dart';
 
@@ -13,6 +14,7 @@ Future<void> main() async {
     DeviceOrientation.landscapeRight,
   ]);
   await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+  await settings.init();
   await cloud.init();
   runApp(const SmartSteerApp());
 }
