@@ -50,7 +50,7 @@ jobs:
 
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
-      - run: flutter test --exclude-tags screenshots
+      - run: flutter test --exclude-tags screenshots,demo
 
       - name: Build APKs
         env:

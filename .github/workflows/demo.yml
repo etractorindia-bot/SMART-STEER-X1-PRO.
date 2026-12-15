@@ -1,0 +1,50 @@
+name: Demo video footage
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'test/demo_video_test.dart'
+      - '.github/workflows/demo.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.29.3'
+          cache: true
+      - name: Prepare project
+        run: |
+          flutter create --platforms=android --org in.robotrac --project-name steer .
+          git checkout -- lib pubspec.yaml analysis_options.yaml
+          rm -f test/widget_test.dart
+          flutter pub get
+      - run: flutter test test/demo_video_test.dart
+      - name: Encode scenes
+        run: |
+          which ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
+          mkdir -p /tmp/out
+          for d in build/demo/*/; do
+            n=$(basename "$d"); c=$(ls "$d" | wc -l)
+            if [ "$c" -gt 1 ]; then
+              ffmpeg -loglevel error -y -framerate 30 -i "$d/%05d.png" -c:v libx264 -crf 16 -preset veryfast -pix_fmt yuv420p "/tmp/out/$n.mp4"
+            else
+              cp "$d/00000.png" "/tmp/out/$n.png"
+            fi
+          done
+          ls -la /tmp/out
+      - name: Publish to ci-demo branch
+        run: |
+          cd /tmp/out
+          git init -q -b ci-demo
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add . && git commit -q -m "Demo footage ${GITHUB_SHA::7}"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" ci-demo

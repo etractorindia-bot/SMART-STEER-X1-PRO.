@@ -11,8 +11,14 @@ enum SimState { idle, ready, running, paused, completed }
 ///
 /// Simulation only: nothing here talks to steering hardware.
 class SimulationController extends ChangeNotifier {
-  SimulationController({Duration tick = const Duration(milliseconds: 33)})
-      : _tick = tick;
+  /// With [manualClock] no timer runs; call [advanceBy] to move the tractor
+  /// (used to record smooth demo videos frame by frame).
+  SimulationController({
+    Duration tick = const Duration(milliseconds: 33),
+    this.manualClock = false,
+  }) : _tick = tick;
+
+  final bool manualClock;
 
   static const double turnSpeedFactor = 0.6;
   static const double minSpeedKmh = 1;
@@ -108,7 +114,7 @@ class SimulationController extends ChangeNotifier {
     _clock
       ..reset()
       ..start();
-    _timer = Timer.periodic(_tick, (_) => _advance());
+    if (!manualClock) _timer = Timer.periodic(_tick, (_) => _advance());
     notifyListeners();
   }
 
@@ -159,6 +165,7 @@ class SimulationController extends ChangeNotifier {
       _stopTimer();
       _state = SimState.completed;
     }
+    notifyListeners();
   }
 
   void _advance() {
@@ -168,7 +175,6 @@ class SimulationController extends ChangeNotifier {
       ..start();
     // Clamp long gaps (e.g. app was suspended) to avoid big jumps.
     advanceBy(seconds > 0.5 ? 0.5 : seconds);
-    notifyListeners();
   }
 
   void _stopTimer() {

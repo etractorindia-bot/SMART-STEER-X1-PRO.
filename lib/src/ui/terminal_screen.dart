@@ -17,7 +17,10 @@ import 'theme.dart';
 import 'widgets.dart';
 
 class TerminalScreen extends StatefulWidget {
-  const TerminalScreen({super.key});
+  const TerminalScreen({super.key, this.controller});
+
+  /// Optional externally driven simulation (used for demos and tests).
+  final SimulationController? controller;
 
   @override
   State<TerminalScreen> createState() => _TerminalScreenState();
@@ -25,7 +28,7 @@ class TerminalScreen extends StatefulWidget {
 
 class _TerminalScreenState extends State<TerminalScreen>
     with WidgetsBindingObserver {
-  final SimulationController _sim = SimulationController();
+  late final SimulationController _sim = widget.controller ?? SimulationController();
   final Map<ConfigField, TextEditingController> _inputs = {
     for (final f in ConfigField.values)
       f: TextEditingController(
@@ -166,7 +169,7 @@ class _TerminalScreenState extends State<TerminalScreen>
     _sim.removeListener(_watchCompletion);
     _sync.dispose();
     _zoom.dispose();
-    _sim.dispose();
+    if (widget.controller == null) _sim.dispose();
     _fieldName.dispose();
     for (final c in _inputs.values) {
       c.dispose();
