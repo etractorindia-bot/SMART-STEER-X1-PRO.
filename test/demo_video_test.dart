@@ -125,6 +125,9 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     await _still(tester, 's03_planned');
     await tester.pump(const Duration(seconds: 3)); // let the message fade
+    ScaffoldMessenger.of(tester.element(find.byType(TerminalScreen))).clearSnackBars();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
 
     // Drive the field.
     sim.setTimeScale(60);
@@ -141,8 +144,11 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     await _still(tester, 's07_complete');
-    await tester.tap(find.text('Done'));
-    await tester.pump(const Duration(milliseconds: 400));
+    for (var i = 0; i < 5 && find.byType(AlertDialog).evaluate().isNotEmpty; i++) {
+      await tester.tap(find.text('Done').last);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+    }
 
     // Languages.
     await tester.tap(find.byTooltip('Show field setup'));
