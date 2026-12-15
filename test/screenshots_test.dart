@@ -73,6 +73,17 @@ Future<void> _precacheImages(WidgetTester tester) async {
   await tester.pump();
 }
 
+/// Taps a text that may sit below the fold of the mission panel.
+Future<void> _tapText(WidgetTester tester, String text) async {
+  final f = find.text(text);
+  if (f.evaluate().isEmpty) {
+    await tester.scrollUntilVisible(f, 60, scrollable: find.byType(Scrollable).last);
+  }
+  await tester.ensureVisible(f);
+  await tester.pump();
+  await tester.tap(f);
+}
+
 Future<void> _run(WidgetTester tester, Size size, String prefix) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -84,15 +95,15 @@ Future<void> _run(WidgetTester tester, Size size, String prefix) async {
   await _shot(tester, '${prefix}1_ready');
 
   // Run at 60x for a while: real time must pass for the stopwatch.
-  await tester.tap(find.text('60×'));
-  await tester.tap(find.text('Start simulation'));
+  await _tapText(tester, '60×');
+  await _tapText(tester, 'Start simulation');
   for (var i = 0; i < 24; i++) {
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 550)));
     await tester.pump(const Duration(milliseconds: 40));
   }
   await _shot(tester, '${prefix}2_running');
 
-  await tester.tap(find.text('Pause'));
+  await _tapText(tester, 'Pause');
   await tester.pump();
   await _shot(tester, '${prefix}3_paused');
 
