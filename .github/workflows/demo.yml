@@ -2,6 +2,10 @@ name: Demo video footage
 
 on:
   workflow_dispatch:
+    inputs:
+      lang:
+        description: 'App language for the recording (en, hi, mr)'
+        default: 'en'
   push:
     branches: [main]
     paths:
@@ -26,7 +30,7 @@ jobs:
           git checkout -- lib pubspec.yaml analysis_options.yaml
           rm -f test/widget_test.dart
           flutter pub get
-      - run: flutter test test/demo_video_test.dart
+      - run: flutter test test/demo_video_test.dart --dart-define=DEMO_LANG=${{ inputs.lang || 'en' }}
       - name: Encode scenes
         run: |
           which ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
@@ -43,8 +47,9 @@ jobs:
       - name: Publish to ci-demo branch
         run: |
           cd /tmp/out
-          git init -q -b ci-demo
+          BR=ci-demo; [ "${{ inputs.lang || 'en' }}" != "en" ] && BR=ci-demo-${{ inputs.lang }}
+          git init -q -b "$BR"
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
           git add . && git commit -q -m "Demo footage ${GITHUB_SHA::7}"
-          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" ci-demo
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" "$BR"

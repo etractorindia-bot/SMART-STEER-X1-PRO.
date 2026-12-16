@@ -18,6 +18,10 @@ import 'package:steer/src/ui/theme.dart';
 
 const _key = Key('demo');
 
+/// Recording language: flutter test --dart-define=DEMO_LANG=hi
+const _lang = String.fromEnvironment('DEMO_LANG', defaultValue: 'en');
+AppLang get _appLang => AppLang.values.firstWhere((l) => l.name == _lang, orElse: () => AppLang.en);
+
 Future<void> _loadFonts() async {
   Future<ByteData> read(String path) async {
     final b = File(path).readAsBytesSync();
@@ -91,7 +95,7 @@ Future<void> _run(WidgetTester tester, SimulationController sim, String scene,
 }
 
 Future<void> _type(WidgetTester tester, String label, String text) async {
-  await tester.enterText(find.widgetWithText(TextField, label), text);
+  await tester.enterText(find.widgetWithText(TextField, tr(label)), text);
   await tester.pump();
 }
 
@@ -103,6 +107,7 @@ void main() {
     tester.view.devicePixelRatio = 1.2;
     addTearDown(tester.view.reset);
 
+    await settings.setLang(_appLang);
     final sim = SimulationController(manualClock: true);
     await tester.pumpWidget(_app(sim));
     await tester.pump();
@@ -114,13 +119,13 @@ void main() {
     await _still(tester, 's01_ready');
 
     // Set up a field.
-    await _type(tester, 'Field name', 'North plot');
+    await _type(tester, 'Field name', _appLang == AppLang.hi ? 'उत्तरी खेत' : _appLang == AppLang.mr ? 'उत्तर शेत' : 'North plot');
     await _type(tester, 'Field length', '120');
     await _type(tester, 'Field width', '72');
     await _type(tester, 'Implement width', '2.4');
     FocusManager.instance.primaryFocus?.unfocus();
     await _still(tester, 's02_edited');
-    await tester.tap(find.text('Generate AB plan'));
+    await tester.tap(find.text(tr('Generate AB plan')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     await _still(tester, 's03_planned');
@@ -131,7 +136,7 @@ void main() {
 
     // Drive the field.
     sim.setTimeScale(60);
-    await tester.tap(find.text('Start simulation'));
+    await tester.tap(find.text(tr('Start simulation')));
     await tester.pump();
     await _run(tester, sim, 's04_run', 0.34, 300);
 
@@ -145,7 +150,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     await _still(tester, 's07_complete');
     for (var i = 0; i < 5 && find.byType(AlertDialog).evaluate().isNotEmpty; i++) {
-      await tester.tap(find.text('Done').last);
+      await tester.tap(find.text(tr('Done')).last);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
     }
@@ -153,10 +158,12 @@ void main() {
     // Languages.
     await tester.tap(find.byTooltip('Show field setup'));
     await tester.pump();
-    await settings.setLang(AppLang.hi);
-    await _still(tester, 's08_hindi');
-    await settings.setLang(AppLang.mr);
-    await _still(tester, 's09_marathi');
+    // Show the two other languages.
+    final others = AppLang.values.where((l) => l != _appLang).toList();
+    await settings.setLang(others[0]);
+    await _still(tester, 's08_lang1');
+    await settings.setLang(others[1]);
+    await _still(tester, 's09_lang2');
     await settings.setLang(AppLang.en);
 
     await tester.pumpWidget(const SizedBox());
