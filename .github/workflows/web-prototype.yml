@@ -21,20 +21,20 @@ jobs:
         with:
           flutter-version: '3.29.3'
           cache: true
-      - name: Prepare project
+      - name: Prepare a separate Flutter web project
         run: |
+          mkdir -p /tmp/proto && cp -r lib assets pubspec.yaml analysis_options.yaml /tmp/proto/
+          cd /tmp/proto
           flutter create --platforms=web --org in.robotrac --project-name steer .
-          git checkout -- lib pubspec.yaml analysis_options.yaml
-          rm -f test/widget_test.dart
-          cp web-proto/favicon.png web/favicon.png
+          cp $GITHUB_WORKSPACE/web-proto/favicon.png web/favicon.png
+          sed -i 's|<title>.*</title>|<title>RT Smart Steer X1 PRO – interactive prototype</title>|' web/index.html
           flutter pub get
       - name: Build (all resources bundled, no CDN, no service worker)
-        run: |
-          flutter build web --release --no-web-resources-cdn --pwa-strategy=none \
-            --base-href / --dart-define=DEMO_WEB=true
+        working-directory: /tmp/proto
+        run: flutter build web --release --no-web-resources-cdn --pwa-strategy=none --base-href /
       - name: Publish to ci-web branch
         run: |
-          cd build/web
+          cd /tmp/proto/build/web
           git init -q -b ci-web
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
