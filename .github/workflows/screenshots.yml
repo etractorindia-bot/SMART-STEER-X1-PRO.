@@ -10,7 +10,7 @@ on:
       - '.github/workflows/screenshots.yml'
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   shots:
@@ -28,12 +28,8 @@ jobs:
           rm -f test/widget_test.dart
           flutter pub get
       - run: flutter test test/screenshots_test.dart
-      - name: Publish to ci-screenshots branch
-        run: |
-          mkdir -p /tmp/shots && cp build/screenshots/*.png /tmp/shots/
-          cd /tmp/shots
-          git init -q -b ci-screenshots
-          git config user.name "github-actions"
-          git config user.email "github-actions@users.noreply.github.com"
-          git add . && git commit -q -m "Screenshots for ${GITHUB_SHA::7}"
-          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" ci-screenshots
+      - uses: actions/upload-artifact@v4
+        with:
+          name: x1-pro-screenshots
+          path: build/screenshots/*.png
+          if-no-files-found: error

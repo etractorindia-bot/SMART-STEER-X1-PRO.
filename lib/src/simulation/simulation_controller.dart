@@ -81,7 +81,7 @@ class SimulationController extends ChangeNotifier {
     final p = _plan;
     if (p == null) return 0;
     final v = _speedKmh / 3.6;
-    final remainingWork = p.workDistance - workDone;
+    final remainingWork = (p.workDistance - workDone).clamp(0.0, p.workDistance);
     final remainingTurn =
         (p.totalDistance - _distance - remainingWork).clamp(0.0, double.infinity);
     return remainingWork / v + remainingTurn / (v * turnSpeedFactor);
@@ -96,8 +96,10 @@ class SimulationController extends ChangeNotifier {
 
   /// Plans a new mission. Stops any running simulation.
   void load(FieldConfig config) {
+    // Validate and build before changing the active mission.
+    final nextPlan = CoveragePlanner.build(config);
     _stopTimer();
-    _plan = CoveragePlanner.build(config);
+    _plan = nextPlan;
     _distance = 0;
     _elapsedSeconds = 0;
     _state = SimState.ready;
@@ -134,11 +136,13 @@ class SimulationController extends ChangeNotifier {
   }
 
   void setSpeed(double kmh) {
+    if (!kmh.isFinite) return;
     _speedKmh = kmh.clamp(minSpeedKmh, maxSpeedKmh);
     notifyListeners();
   }
 
   void setTimeScale(int scale) {
+    if (!timeScales.contains(scale)) return;
     _timeScale = scale;
     notifyListeners();
   }
@@ -148,17 +152,27 @@ class SimulationController extends ChangeNotifier {
   @visibleForTesting
   void advanceBy(double realSeconds) {
     final p = _plan;
-    if (p == null) return;
-    var budget = realSeconds * _timeScale; // simulated seconds
-    // Integrate in small steps so speed changes at pass/turn boundaries
-    // are respected even at high time scales.
+    if (p == null || _state != SimState.running ||
+        !realSeconds.isFinite || realSeconds <= 0) return;
+    var budget = realSeconds * _timeScale;
+    if (!budget.isFinite) return;
+    // Advance exactly to pass/turn boundaries at their respective speeds.
+    // A large simulated time step never loops per frame or overshoots a pass.
     while (budget > 1e-9 && _distance < p.totalDistance) {
-      final working = p.isWorkingAt(_distance);
+      final pass = p.passes[p.passIndexAt(_distance)];
+      final working = _distance >= pass.startDistance;
+      final boundary = working ? pass.endDistance : pass.startDistance;
       final v = (_speedKmh / 3.6) * (working ? 1 : turnSpeedFactor);
-      final dt = budget > 0.25 ? 0.25 : budget;
-      _distance = (_distance + v * dt).clamp(0.0, p.totalDistance);
-      _elapsedSeconds += dt;
-      budget -= dt;
+      final toBoundary = (boundary - _distance) / v;
+      if (budget >= toBoundary) {
+        _distance = boundary;
+        _elapsedSeconds += toBoundary;
+        budget -= toBoundary;
+      } else {
+        _distance = (_distance + v * budget).clamp(0.0, boundary);
+        _elapsedSeconds += budget;
+        budget = 0;
+      }
     }
     if (_distance >= p.totalDistance) {
       _distance = p.totalDistance;

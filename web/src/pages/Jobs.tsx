@@ -5,9 +5,12 @@ import type { Job } from '../lib/types';
 import { Empty, Loading, Modal, Progress, StateBadge } from '../components/ui';
 import FieldMini from '../components/FieldMini';
 
+import { csvCell } from '../lib/csv';
+
 function toCsv(jobs: Job[]): string {
-  const head = ['Started', 'Field', 'Length m', 'Width m', 'Implement m', 'Passes', 'State', 'Progress %', 'Distance m', 'Worked acres', 'Speed km/h'];
+  const head = ['Mode', 'Started', 'Field', 'Length m', 'Width m', 'Implement m', 'Passes', 'State', 'Progress %', 'Distance m', 'Worked acres', 'Speed km/h'];
   const rows = jobs.map((j) => [
+    'SIMULATION',
     j.startedAt?.toDate().toISOString() ?? '',
     j.fieldName,
     j.field?.length,
@@ -21,7 +24,7 @@ function toCsv(jobs: Job[]): string {
     j.speedKmh,
   ]);
   return [head, ...rows]
-    .map((r) => r.map((c) => `"${String(c ?? '').replace(/"/g, '""')}"`).join(','))
+    .map((r) => r.map(csvCell).join(','))
     .join('\n');
 }
 
@@ -37,7 +40,7 @@ export default function Jobs() {
     const blob = new Blob([toCsv(jobs)], { type: 'text/csv' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `x1pro-jobs-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `x1pro-simulation-jobs-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(a.href);
   }
@@ -45,7 +48,7 @@ export default function Jobs() {
   return (
     <>
       <header>
-        <h1>Jobs &amp; reports</h1>
+        <h1>Simulation jobs &amp; reports</h1>
         <div className="spacer" />
         <input placeholder="Search field…" value={filter} onChange={(e) => setFilter(e.target.value)} style={{ maxWidth: 220 }} />
         <button className="btn ghost small" onClick={download} disabled={!jobs.length}>Export CSV</button>
@@ -54,12 +57,12 @@ export default function Jobs() {
       {loading ? (
         <Loading />
       ) : jobs.length === 0 ? (
-        <Empty>No jobs yet. A job is recorded each time a tractor starts a plan.</Empty>
+        <Empty>No jobs yet. A job is recorded each time the simulator starts a plan.</Empty>
       ) : (
         <div className="card table-wrap">
           <table>
             <thead>
-              <tr><th>Started</th><th>Field</th><th>Status</th><th>Progress</th><th>Worked</th><th>Distance</th></tr>
+              <tr><th>Started</th><th>Field</th><th>Status</th><th>Progress</th><th>Simulated area</th><th>Distance</th></tr>
             </thead>
             <tbody>
               {jobs.map((j) => (
@@ -82,7 +85,7 @@ export default function Jobs() {
         </div>
       )}
       {open && (
-        <Modal title={open.fieldName} onClose={() => setOpen(null)}>
+        <Modal title={`Simulation · ${open.fieldName}`} onClose={() => setOpen(null)}>
           <div className="device">
             <FieldMini field={open.field} passesDone={open.state === 'completed' ? open.passCount : Math.floor((open.progress ?? 0) * open.passCount)} />
           </div>

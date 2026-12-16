@@ -55,21 +55,18 @@ class FieldConfig {
     String n(double v) =>
         v == v.roundToDouble() ? v.toInt().toString() : v.toString();
 
-    void range(ConfigField f, double v, double min, double max, String unit,
-        {bool minExclusive = false}) {
+    void range(ConfigField f, double v, double min, double max, String unit) {
       if (!v.isFinite) {
         errors[f] = 'Enter a number';
-      } else if (minExclusive ? v <= min : v < min) {
-        errors[f] = minExclusive
-            ? 'Must be > ${n(min)} $unit'
-            : 'Must be ≥ ${n(min)} $unit';
+      } else if (v < min) {
+        errors[f] = 'Must be ≥ ${n(min)} $unit';
       } else if (v > max) {
         errors[f] = 'Must be ≤ ${n(max)} $unit';
       }
     }
 
-    range(ConfigField.length, length, 0, 5000, 'm', minExclusive: true);
-    range(ConfigField.width, width, 0, 5000, 'm', minExclusive: true);
+    range(ConfigField.length, length, 0.5, 5000, 'm');
+    range(ConfigField.width, width, 0.5, 5000, 'm');
     range(ConfigField.implementWidth, implementWidth, 0.3, 30, 'm');
     range(ConfigField.headland, headland, 0, 100, 'm');
     range(ConfigField.overlap, overlapPercent, 0, 50, '%');

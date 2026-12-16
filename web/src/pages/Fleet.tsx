@@ -14,15 +14,15 @@ export default function Fleet() {
   return (
     <>
       <header>
-        <h1>Live fleet</h1>
-        <span className="muted small">Updates every few seconds while the app is running</span>
+        <h1>Simulation fleet</h1>
+        <span className="muted small">Prototype simulation updates only — not real vehicle location or speed</span>
       </header>
       {error && <div className="error">{error}</div>}
       {loading ? (
         <Loading />
       ) : sorted.length === 0 ? (
         <Empty>
-          No tractors yet. In the Android app open <b>Account</b>, sign in and activate a licence key.
+          No simulation devices yet. In the Android app open <b>Account</b>, sign in and activate a licence key.
         </Empty>
       ) : (
         <div className="grid cards">
@@ -33,7 +33,7 @@ export default function Fleet() {
                 <div className="row" style={{ marginBottom: 10 }}>
                   <div>
                     <b>{d.name}</b>
-                    <div className="muted small">{d.fieldName || 'No field'} · {ago(d.lastSeen, now)}</div>
+                    <div className="muted small">{d.fieldName || 'No field'} · {ago(d.lastSeen, now)} · SIMULATION</div>
                   </div>
                   <div className="spacer" />
                   {online ? <StateBadge state={d.state} /> : <span className="badge grey">OFFLINE</span>}
@@ -50,7 +50,7 @@ export default function Fleet() {
                 <div className="stats">
                   <div><b>{pct(d.progress)}</b><span>Progress</span></div>
                   <div><b>{d.pass ?? 0}/{d.passCount ?? 0}</b><span>Pass</span></div>
-                  <div><b>{online && d.state === 'running' ? (d.speedKmh ?? 0).toFixed(1) : '0.0'}</b><span>km/h</span></div>
+                  <div><b>{online && d.state === 'running' ? (d.speedKmh ?? 0).toFixed(1) : '0.0'}</b><span>Simulated km/h</span></div>
                 </div>
                 <div className="muted small" style={{ marginTop: 10 }}>
                   Licence <span className="mono">{d.licenceKey}</span>

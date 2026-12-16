@@ -10,7 +10,7 @@ on:
       - '.github/workflows/web-prototype.yml'
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   web:
@@ -32,11 +32,8 @@ jobs:
       - name: Build (all resources bundled, no CDN, no service worker)
         working-directory: /tmp/proto
         run: flutter build web --release --no-web-resources-cdn --pwa-strategy=none --base-href /
-      - name: Publish to ci-web branch
-        run: |
-          cd /tmp/proto/build/web
-          git init -q -b ci-web
-          git config user.name "github-actions"
-          git config user.email "github-actions@users.noreply.github.com"
-          git add . && git commit -q -m "Web prototype for ${GITHUB_SHA::7}"
-          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" ci-web
+      - uses: actions/upload-artifact@v4
+        with:
+          name: x1-pro-flutter-web-development
+          path: /tmp/proto/build/web
+          if-no-files-found: error

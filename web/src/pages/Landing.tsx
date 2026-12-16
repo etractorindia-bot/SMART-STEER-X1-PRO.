@@ -43,6 +43,11 @@ export default function Landing() {
               {t.hero.l1}<br />{t.hero.l2} <em>{t.hero.l3}</em>
             </h1>
             <p className="lead">{t.hero.lead}</p>
+            <p className="prototype-notice" role="note">
+              {lang === 'mr' ? 'अभियांत्रिकी प्रोटोटाइप: सिम्युलेशनसाठी. प्रत्यक्ष ट्रॅक्टरचे नियंत्रण किंवा RTK कनेक्शन उपलब्ध नाही.'
+                : lang === 'hi' ? 'इंजीनियरिंग प्रोटोटाइप: केवल सिमुलेशन। वास्तविक ट्रैक्टर नियंत्रण या RTK कनेक्शन उपलब्ध नहीं है।'
+                : 'Engineering prototype: simulation only. No live tractor steering or RTK connection.'}
+            </p>
             <div className="row" style={{ marginTop: 24 }}>
               <a className="btn red" href="#contact">{t.hero.demo}</a>
               <a className="btn ghost" href="#contact">{t.hero.dealer}</a>

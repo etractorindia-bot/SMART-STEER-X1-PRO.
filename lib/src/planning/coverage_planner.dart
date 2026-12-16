@@ -104,10 +104,17 @@ class CoveragePlan {
 
   /// Index of the pass being worked, or the next pass when in a turn.
   int passIndexAt(double distance) {
-    for (final p in passes) {
-      if (distance < p.endDistance) return p.index;
+    var lo = 0;
+    var hi = passes.length - 1;
+    while (lo < hi) {
+      final mid = (lo + hi) >> 1;
+      if (distance < passes[mid].endDistance) {
+        hi = mid;
+      } else {
+        lo = mid + 1;
+      }
     }
-    return passes.last.index;
+    return lo;
   }
 
   bool isWorkingAt(double distance) {
@@ -143,7 +150,10 @@ class CoveragePlanner {
   /// Builds a plan. The config must already be valid
   /// (see [FieldConfig.validate]).
   static CoveragePlan build(FieldConfig c) {
-    assert(c.validate().isEmpty, 'Invalid field configuration');
+    final errors = c.validate();
+    if (errors.isNotEmpty) {
+      throw ArgumentError.value(errors, 'config', 'Invalid field configuration');
+    }
 
     final n = c.estimatedPasses;
     final usable = c.width - 2 * c.headland - c.implementWidth;
@@ -198,7 +208,7 @@ class CoveragePlanner {
 
     return CoveragePlan._(
       config: c,
-      passes: passes,
+      passes: List.unmodifiable(passes),
       points: List.unmodifiable(points),
       cumulative: List.unmodifiable(cumulative),
       spacing: spacing,

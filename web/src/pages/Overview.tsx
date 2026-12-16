@@ -24,20 +24,21 @@ export default function Overview() {
     <>
       <header>
         <h1>Welcome, {profile?.name?.split(' ')[0]}</h1>
+        <span className="muted small">Simulation records, not measured tractor operations</span>
       </header>
       <div className="grid kpi">
-        <Kpi label="Tractors online" value={`${online.length} / ${devices.items.length}`} sub={`${running.length} working now`} />
-        <Kpi label="Acres worked" value={acres(worked)} sub={hectares(worked)} />
-        <Kpi label="Jobs completed" value={completed} sub={`${jobs.items.length} jobs in total`} />
+        <Kpi label="Simulator devices online" value={`${online.length} / ${devices.items.length}`} sub={`${running.length} simulating now`} />
+        <Kpi label="Simulated acres" value={acres(worked)} sub={hectares(worked)} />
+        <Kpi label="Simulations completed" value={completed} sub={`${jobs.items.length} jobs in total`} />
         {canLicences && <LicenceKpi />}
       </div>
 
       <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', marginTop: 20 }}>
         <div className="card">
           <div className="row" style={{ marginBottom: 10 }}>
-            <h3 style={{ margin: 0 }}>Tractors</h3>
+            <h3 style={{ margin: 0 }}>Simulation devices</h3>
             <div className="spacer" />
-            <Link to="/app/fleet" className="small">Live view →</Link>
+            <Link to="/app/fleet" className="small">Simulation view →</Link>
           </div>
           {devices.items.length === 0 ? (
             <p className="muted small">No tractors yet. Activate a licence in the Android app to add one.</p>
@@ -62,7 +63,7 @@ export default function Overview() {
             <Link to="/app/jobs" className="small">All jobs →</Link>
           </div>
           {recent.length === 0 ? (
-            <p className="muted small">Jobs appear here when a tractor starts working.</p>
+            <p className="muted small">Jobs appear here when a simulation starts.</p>
           ) : (
             <table>
               <tbody>

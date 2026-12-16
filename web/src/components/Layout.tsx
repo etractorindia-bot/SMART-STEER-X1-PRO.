@@ -8,7 +8,7 @@ import { Loading } from './ui';
 
 const NAV: { to: string; label: string; icon: string; roles: Role[] }[] = [
   { to: '/app', label: 'Overview', icon: '◎', roles: ['admin', 'dealer', 'operator'] },
-  { to: '/app/fleet', label: 'Live fleet', icon: '🚜', roles: ['admin', 'dealer', 'operator'] },
+  { to: '/app/fleet', label: 'Simulation fleet', icon: '🚜', roles: ['admin', 'dealer', 'operator'] },
   { to: '/app/jobs', label: 'Jobs & reports', icon: '🧾', roles: ['admin', 'dealer', 'operator'] },
   { to: '/app/fields', label: 'Fields', icon: '▦', roles: ['admin', 'dealer', 'operator'] },
   { to: '/app/licences', label: 'Licences', icon: '🔑', roles: ['admin', 'dealer'] },
@@ -68,7 +68,7 @@ export default function Layout() {
           <img src="/logo.png" alt="" />
           <div>
             <b>RT SMART STEER</b>
-            <div className="muted small">X1 PRO · Cloud</div>
+            <div className="muted small">X1 PRO · Prototype cloud</div>
           </div>
         </Link>
         {items.map((n) => (

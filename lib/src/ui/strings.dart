@@ -23,6 +23,7 @@ const _tables = <AppLang, Map<String, String>>{
 };
 
 const _hi = <String, String>{
+  'Generate updated plan before starting.': 'शुरू करने से पहले नया प्लान बनाएँ।',
   // Setup panel
   'FIELD SETUP': 'खेत की सेटिंग',
   'Field name': 'खेत का नाम',
@@ -132,6 +133,7 @@ const _hi = <String, String>{
 };
 
 const _mr = <String, String>{
+  'Generate updated plan before starting.': 'सुरू करण्यापूर्वी नवीन आराखडा तयार करा.',
   // Setup panel
   'FIELD SETUP': 'शेताची माहिती',
   'Field name': 'शेताचे नाव',

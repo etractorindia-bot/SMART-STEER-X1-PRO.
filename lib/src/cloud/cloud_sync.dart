@@ -60,6 +60,7 @@ class CloudSync {
     unawaited(_cloud.pushTelemetry({
       'lastSeen': now,
       'appVersion': appVersion,
+      'dataMode': 'simulation',
       'state': sim.state.name,
       'progress': sim.progress,
       'pass': sim.currentPass,
@@ -86,6 +87,7 @@ class CloudSync {
     }
     final done = sim.state == SimState.completed;
     unawaited(_cloud.updateJob(jobId, {
+      'dataMode': 'simulation',
       'state': sim.state.name,
       'progress': sim.progress,
       'distance': sim.distance,
@@ -103,6 +105,7 @@ class CloudSync {
     try {
       final now = DateTime.now();
       final id = await _cloud.createJob({
+        'dataMode': 'simulation',
         'fieldName': fieldName(),
         'field': CloudService.fieldMap(plan.config),
         'passCount': plan.passCount,

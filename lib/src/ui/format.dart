@@ -25,3 +25,9 @@ String formatNumber(double v) {
   }
   return s;
 }
+
+/// Round-trip text for editable fields; do not round saved field settings.
+String formatInputNumber(double v) {
+  final s = v.toString();
+  return s.endsWith('.0') ? s.substring(0, s.length - 2) : s;
+}

@@ -100,8 +100,9 @@ void main() {
 
   group('SimulationController', () {
     test('runs to completion and reports full coverage', () {
-      final sim = SimulationController()..load(FieldConfig.defaults);
+      final sim = SimulationController(manualClock: true)..load(FieldConfig.defaults);
       sim.setTimeScale(60);
+      sim.start();
       for (var i = 0; i < 100000 && sim.state != SimState.completed; i++) {
         sim.advanceBy(0.5);
       }
@@ -114,7 +115,8 @@ void main() {
     });
 
     test('reset returns to ready', () {
-      final sim = SimulationController()..load(FieldConfig.defaults);
+      final sim = SimulationController(manualClock: true)..load(FieldConfig.defaults);
+      sim.start();
       sim.advanceBy(10);
       sim.reset();
       expect(sim.state, SimState.ready);

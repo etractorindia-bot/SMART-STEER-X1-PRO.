@@ -1,4 +1,4 @@
-# ROBOTRAC — RT Smart Steer X1 PRO · V8.1
+# ROBOTRAC — RT Smart Steer X1 PRO · V8.4 Development Candidate
 
 Android tablet/phone app (Flutter) for planning and simulating AB-line field
 coverage for ROBOTRAC tractors. **Simulation only — no GNSS input and no
@@ -12,12 +12,14 @@ steering output.**
 | **Website + dashboard** | `web/` | React site: public product page, owner/dealer/admin dashboard |
 | **Backend** | `firestore.rules`, `firebase.json` | Firebase Auth + Firestore (free Spark plan) |
 
+**Development candidate only. See [DEVELOPMENT_HANDOFF.md](DEVELOPMENT_HANDOFF.md) for test status and release gates. Do not install on an operating tractor as a steering controller.**
+
 **First-time cloud setup: see [SETUP.md](SETUP.md).**
 
 ### Cloud features
 * Accounts for **admins, dealers and operators**, with role-based security rules.
 * **Licence keys** per kit — one key activates one tablet; admin can reset/revoke.
-* **Live fleet** — every tractor's progress, pass, speed and position on a mini map.
+* **Simulated fleet** — virtual tractor progress, pass, speed and position on a mini map.
 * **Jobs & reports** — each run saved with its report; CSV export.
 * **Fields** — save on the tablet or the web, load on any tractor.
 * **Enquiries** — the website's demo/dealer form lands in the dashboard.
@@ -48,7 +50,7 @@ steering output.**
    including the hidden `.github` folder**.
 2. Open **Actions → Android APK → Run workflow** (it also runs on every push).
 3. When it finishes (~6–8 min), download the artifact
-   **rt-smart-steer-x1-pro-v8**. It contains:
+   **rt-smart-steer-x1-pro-v8-4-development**. It contains:
    * `app-release.apk` — install this one (smaller, faster),
    * `app-debug.apk` — for troubleshooting.
 4. On the phone/tablet allow "Install unknown apps" for your file manager and
@@ -58,8 +60,9 @@ The workflow generates the Android project, applies the ROBOTRAC launcher icons
 and app name, installs a `MainActivity` that keeps the screen on, then runs
 `flutter analyze`, the unit tests and both builds.
 
-> The release APK is signed with the default debug key. Before publishing on
-> Google Play, create your own upload keystore and configure signing.
+> These builds use the known development key from the original repository.
+> They are for internal testing only. Use a new private signing key and complete
+> security and release reviews before distributing any production APK.
 
 ## Build locally
 

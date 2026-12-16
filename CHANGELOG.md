@@ -1,5 +1,13 @@
 # Changelog
 
+## 8.4.0 (build 14) — development candidate
+* Simulation state and numeric input guards; exact pass/turn timing.
+* Runtime field validation; immutable pass list and faster pass lookup.
+* Compact portrait layout and pending-plan guidance; headland warning stays visible in mission controls.
+* Cloud device/job records and dashboard now explicitly indicate simulated data; CSV formula protection.
+* Public APK branch force-push removed; development APK remains in Actions artifacts.
+* Firmware and mechanical CAD unchanged; real steering remains disconnected from tablet app.
+
 ## 8.3.0 (build 13)
 * New vector logo: launcher icons (adaptive, round, themed monochrome), in-app logo and splash.
 * Website favicon, touch icon and link-preview image.

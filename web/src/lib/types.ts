@@ -54,6 +54,7 @@ export interface Device {
   ownerUid: string;
   dealerUid?: string | null;
   appVersion?: string;
+  dataMode?: 'simulation';
   lastSeen?: Timestamp;
   state?: SimState;
   progress?: number;
@@ -74,6 +75,7 @@ export interface Job {
   ownerUid: string;
   dealerUid?: string | null;
   deviceId: string;
+  dataMode?: 'simulation';
   fieldName: string;
   field: FieldSetup;
   passCount: number;

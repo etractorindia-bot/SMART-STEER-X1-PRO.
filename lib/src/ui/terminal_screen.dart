@@ -32,7 +32,7 @@ class _TerminalScreenState extends State<TerminalScreen>
   final Map<ConfigField, TextEditingController> _inputs = {
     for (final f in ConfigField.values)
       f: TextEditingController(
-          text: formatNumber((settings.lastConfig ?? FieldConfig.defaults).valueOf(f))),
+          text: formatInputNumber((settings.lastConfig ?? FieldConfig.defaults).valueOf(f))),
   };
   final TextEditingController _fieldName = TextEditingController(text: settings.lastFieldName);
   late final CloudSync _sync;
@@ -212,6 +212,7 @@ class _TerminalScreenState extends State<TerminalScreen>
       return;
     }
     _sim.load(config);
+    _zoom.value = Matrix4.identity();
     settings.rememberField(_fieldName.text.trim(), config);
     final plan = _sim.plan!;
     _toast(plan.turnsFitHeadland
@@ -221,7 +222,7 @@ class _TerminalScreenState extends State<TerminalScreen>
 
   void _resetDefaults() {
     for (final f in ConfigField.values) {
-      _inputs[f]!.text = formatNumber(FieldConfig.defaults.valueOf(f));
+      _inputs[f]!.text = formatInputNumber(FieldConfig.defaults.valueOf(f));
     }
     setState(() => _errors = const {});
   }
@@ -364,7 +365,7 @@ class _TerminalScreenState extends State<TerminalScreen>
     if (picked == null || !mounted) return;
     _fieldName.text = picked.name;
     for (final f in ConfigField.values) {
-      _inputs[f]!.text = formatNumber(picked.config.valueOf(f));
+      _inputs[f]!.text = formatInputNumber(picked.config.valueOf(f));
     }
     setState(() => _errors = const {});
     _generate();
@@ -430,6 +431,18 @@ class _TerminalScreenState extends State<TerminalScreen>
               final compact = box.maxWidth < 760;
               final leftW = compact ? 230.0 : 270.0;
               final rightW = compact ? 210.0 : 250.0;
+              if (box.maxWidth < 640) {
+                // Portrait web / compact phone: keep the map visible and
+                // show setup or mission controls in an independently scrolling panel.
+                return Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    Expanded(flex: 3, child: _fieldView()),
+                    const SizedBox(height: 8),
+                    Expanded(flex: 2, child: _showConfig ? _configPanel() : _missionPanel()),
+                  ]),
+                );
+              }
               return Padding(
                 padding: const EdgeInsets.all(8),
                 child: Row(
@@ -463,15 +476,16 @@ class _TerminalScreenState extends State<TerminalScreen>
             child: Image.asset('assets/logo.png', height: 36, width: 36),
           ),
           const SizedBox(width: 10),
-          const Flexible(
+          Flexible(
             child: Text(
-              'RT SMART STEER X1 PRO',
+              MediaQuery.sizeOf(context).width < 460 ? 'X1 PRO' : 'RT SMART STEER X1 PRO',
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 0.5),
+              style: const TextStyle(fontWeight: FontWeight.w800, letterSpacing: 0.5),
             ),
           ),
         ]),
         actions: [
+          if (MediaQuery.sizeOf(context).width >= 460) ...[
           Center(
             child: StatusChip(
               label: tr(_stateLabel(_sim.state)),
@@ -480,15 +494,18 @@ class _TerminalScreenState extends State<TerminalScreen>
             ),
           ),
           const SizedBox(width: 8),
+          ],
           Center(child: _cloudChip()),
-          const SizedBox(width: 8),
-          Center(
-            child: StatusChip(
-              label: tr('RTK OFFLINE'),
-              color: Colors.white54,
-              icon: Icons.satellite_alt,
+          if (MediaQuery.sizeOf(context).width >= 640) ...[
+            const SizedBox(width: 8),
+            Center(
+              child: StatusChip(
+                label: tr('RTK OFFLINE'),
+                color: Colors.white54,
+                icon: Icons.satellite_alt,
+              ),
             ),
-          ),
+          ],
           PopupMenuButton<Object>(
             tooltip: 'Menu',
             icon: const Icon(Icons.more_vert),
@@ -770,6 +787,15 @@ class _TerminalScreenState extends State<TerminalScreen>
         padding: const EdgeInsets.all(12),
         children: [
           SectionTitle(tr('MISSION')),
+          if (plan != null && !plan.turnsFitHeadland) ...[
+            _headlandCheck(plan),
+            const SizedBox(height: 8),
+          ],
+          if (_configDirty && !_sim.isRunning) ...[
+            Text(tr('Generate updated plan before starting.'),
+                style: const TextStyle(color: RtColors.amber, fontSize: 12)),
+            const SizedBox(height: 8),
+          ],
           _statRow(
             StatTile(
               label: tr('PROGRESS'),
@@ -893,7 +919,7 @@ class _TerminalScreenState extends State<TerminalScreen>
       SimState.completed => (Icons.replay, tr('Run again'), _sim.start),
     };
     return FilledButton.icon(
-      onPressed: hasPlan ? action : null,
+      onPressed: hasPlan && (_sim.isRunning || !_configDirty) ? action : null,
       style: FilledButton.styleFrom(
         backgroundColor:
             _sim.isRunning ? RtColors.amber : Theme.of(context).colorScheme.primary,

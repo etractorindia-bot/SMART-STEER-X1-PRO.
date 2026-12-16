@@ -35,6 +35,7 @@ jobs:
           VITE_CONTACT_EMAIL: ${{ vars.CONTACT_EMAIL }}
         run: |
           npm ci
+          npm run test:csv
           npm run build
 
       - uses: actions/upload-artifact@v4
@@ -43,7 +44,7 @@ jobs:
           path: web/dist
 
       - name: Deploy hosting + Firestore rules
-        if: env.HAS_FIREBASE == 'true'
+        if: env.HAS_FIREBASE == 'true' && github.event_name == 'workflow_dispatch'
         env:
           SA_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           PROJECT: ${{ secrets.FIREBASE_PROJECT_ID }}
