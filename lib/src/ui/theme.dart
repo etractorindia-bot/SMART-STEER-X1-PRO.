@@ -27,6 +27,9 @@ ThemeData buildTheme() {
   return ThemeData(
     useMaterial3: true,
     colorScheme: scheme,
+    // Bundled so the app looks the same offline, in the field and in a browser.
+    fontFamily: 'Roboto',
+    fontFamilyFallback: const ['NotoSansDevanagari', 'DejaVuSymbols'],
     scaffoldBackgroundColor: RtColors.navy,
     appBarTheme: const AppBarTheme(
       backgroundColor: Color(0xFF0A1F3A),

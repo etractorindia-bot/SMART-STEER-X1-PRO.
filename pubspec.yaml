@@ -22,3 +22,19 @@ flutter:
   assets:
     - assets/logo.png
     - assets/splash.png
+  fonts:
+    - family: Roboto
+      fonts:
+        - asset: assets/fonts/Roboto-400.ttf
+        - asset: assets/fonts/Roboto-500.ttf
+          weight: 500
+        - asset: assets/fonts/Roboto-700.ttf
+          weight: 700
+    - family: NotoSansDevanagari
+      fonts:
+        - asset: assets/fonts/NotoSansDevanagari-400.ttf
+        - asset: assets/fonts/NotoSansDevanagari-700.ttf
+          weight: 700
+    - family: DejaVuSymbols
+      fonts:
+        - asset: assets/fonts/DejaVuSans-Symbols.ttf

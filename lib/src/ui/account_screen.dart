@@ -227,7 +227,7 @@ class _AccountScreenState extends State<AccountScreen> {
                 style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
           ]),
           const SizedBox(height: 8),
-          Text('Licence ${cloud.licenceKey}', style: const TextStyle(fontFamily: 'monospace')),
+          Text('Licence ${cloud.licenceKey}', style: const TextStyle(fontFeatures: [FontFeature.tabularFigures()], letterSpacing: 0.5)),
           Text('Device ${cloud.deviceId}', style: const TextStyle(color: Colors.white54, fontSize: 12)),
           const SizedBox(height: 10),
           Text(
