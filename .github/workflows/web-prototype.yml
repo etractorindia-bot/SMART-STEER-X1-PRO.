@@ -1,0 +1,42 @@
+name: Web prototype
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'lib/**'
+      - 'assets/**'
+      - '.github/workflows/web-prototype.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.29.3'
+          cache: true
+      - name: Prepare project
+        run: |
+          flutter create --platforms=web --org in.robotrac --project-name steer .
+          git checkout -- lib pubspec.yaml analysis_options.yaml
+          rm -f test/widget_test.dart
+          cp web-proto/favicon.png web/favicon.png
+          flutter pub get
+      - name: Build (all resources bundled, no CDN, no service worker)
+        run: |
+          flutter build web --release --no-web-resources-cdn --pwa-strategy=none \
+            --base-href / --dart-define=DEMO_WEB=true
+      - name: Publish to ci-web branch
+        run: |
+          cd build/web
+          git init -q -b ci-web
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add . && git commit -q -m "Web prototype for ${GITHUB_SHA::7}"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" ci-web
