@@ -16,8 +16,6 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@v4
 
@@ -77,15 +75,3 @@ jobs:
           path: |
             build/app/outputs/flutter-apk/app-release.apk
             build/app/outputs/flutter-apk/app-debug.apk
-
-      # TEMPORARY: copy the release APK to a throwaway branch so it can be fetched with git.
-      - name: Publish APK to apk-download branch (temporary)
-        if: github.ref == 'refs/heads/v8.4-apk'
-        run: |
-          mkdir -p /tmp/apkout
-          cp build/app/outputs/flutter-apk/app-release.apk /tmp/apkout/RT-Smart-Steer-X1-PRO-v8.4.0.apk
-          cd /tmp/apkout
-          git init -q -b apk-download
-          git add .
-          git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" commit -qm "APK build ${{ github.sha }}"
-          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" apk-download
