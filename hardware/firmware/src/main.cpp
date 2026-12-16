@@ -354,7 +354,13 @@ void setup() {
 
   applyWifi();
 
-  esp_task_wdt_init(2, true);  // reboot (motor off) if the loop ever hangs > 2 s
+  // Reboot (motor off) if the loop ever hangs for more than 2 s.
+#if ESP_IDF_VERSION_MAJOR >= 5
+  const esp_task_wdt_config_t wdt = {.timeout_ms = 2000, .idle_core_mask = 0, .trigger_panic = true};
+  esp_task_wdt_reconfigure(&wdt);
+#else
+  esp_task_wdt_init(2, true);
+#endif
   esp_task_wdt_add(nullptr);
 }
 
