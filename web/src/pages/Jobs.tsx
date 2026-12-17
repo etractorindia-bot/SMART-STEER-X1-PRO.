@@ -21,7 +21,11 @@ function toCsv(jobs: Job[]): string {
     j.speedKmh,
   ]);
   return [head, ...rows]
-    .map((r) => r.map((c) => `"${String(c ?? '').replace(/"/g, '""')}"`).join(','))
+    .map((r) => r.map((cell) => {
+      let value = String(cell ?? '');
+      if (typeof cell === 'string' && /^[\t\r\n ]*[=+\-@]/.test(value)) value = `'${value}`;
+      return `"${value.replace(/"/g, '""')}"`;
+    }).join(','))
     .join('\n');
 }
 
@@ -39,7 +43,7 @@ export default function Jobs() {
     a.href = URL.createObjectURL(blob);
     a.download = `x1pro-jobs-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
-    URL.revokeObjectURL(a.href);
+    setTimeout(() => URL.revokeObjectURL(a.href), 0);
   }
 
   return (

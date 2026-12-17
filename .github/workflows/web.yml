@@ -37,6 +37,9 @@ jobs:
           npm ci
           npm run build
 
+      - name: Validate Firestore rules in the emulator
+        run: npx --yes firebase-tools@14.0.0 emulators:exec --only firestore --project demo-x1pro "echo Firestore rules compiled"
+
       - uses: actions/upload-artifact@v4
         with:
           name: website-dist

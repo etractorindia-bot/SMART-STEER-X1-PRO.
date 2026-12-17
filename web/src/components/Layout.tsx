@@ -34,6 +34,8 @@ export function NotConfigured() {
 export default function Layout() {
   const { user, profile, loading, logout } = useAuth();
   const [open, setOpen] = useState(false);
+  const [profileError, setProfileError] = useState<string | null>(null);
+  const [profileRetry, setProfileRetry] = useState(0);
   const loc = useLocation();
 
   useEffect(() => setOpen(false), [loc.pathname]);
@@ -41,6 +43,7 @@ export default function Layout() {
   // Accounts created outside the website (e.g. in the console) get a profile.
   useEffect(() => {
     if (!loading && user && !profile && db) {
+      setProfileError(null);
       setDoc(doc(db, 'users', user.uid), {
         name: user.displayName || user.email?.split('@')[0] || 'Operator',
         email: user.email || '',
@@ -48,14 +51,31 @@ export default function Layout() {
         role: 'operator',
         dealerUid: null,
         createdAt: serverTimestamp(),
-      }).catch(() => undefined);
+      }).catch((error: unknown) => {
+        setProfileError(error instanceof Error ? error.message : 'Could not create your account profile.');
+      });
     }
-  }, [loading, user, profile]);
+  }, [loading, user, profile, profileRetry]);
 
   if (!firebaseConfigured) return <NotConfigured />;
   if (loading) return <Loading />;
   if (!user) return <Navigate to="/login" replace />;
-  if (!profile) return <Loading />;
+  if (!profile) {
+    if (!profileError) return <Loading />;
+    return (
+      <div className="auth-page">
+        <div className="card auth-card">
+          <h2>Account setup failed</h2>
+          <p className="muted">We couldn’t create your profile. Check your connection and Firestore rules, then retry.</p>
+          <p className="error">{profileError}</p>
+          <div className="row">
+            <button className="btn" onClick={() => setProfileRetry((attempt) => attempt + 1)}>Retry</button>
+            <button className="btn ghost" onClick={() => logout()}>Sign out</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   const items = NAV.filter((n) => n.roles.includes(profile.role));
   const allowed = items.some((n) => n.to === loc.pathname || (n.to !== '/app' && loc.pathname.startsWith(n.to)));

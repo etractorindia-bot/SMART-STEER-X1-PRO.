@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { doc, updateDoc } from 'firebase/firestore';
 import { useAuth } from '../lib/auth';
 import { requireDb } from '../lib/firebase';
@@ -10,6 +11,8 @@ export default function Users() {
   const { profile } = useAuth();
   const isAdmin = profile?.role === 'admin';
   const { items, loading, error } = useScoped<UserProfile>('users', 'dealerUid');
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [savingId, setSavingId] = useState<string | null>(null);
   const users = [...items].sort((a, b) => a.name.localeCompare(b.name));
   const dealers = users.filter((u) => u.role === 'dealer');
 
@@ -17,7 +20,15 @@ export default function Users() {
     if (u.id === profile?.id && patch.role && patch.role !== 'admin') {
       if (!confirm('Remove your own admin access?')) return;
     }
-    await updateDoc(doc(requireDb(), 'users', u.id), patch);
+    setActionError(null);
+    setSavingId(u.id);
+    try {
+      await updateDoc(doc(requireDb(), 'users', u.id), patch);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Could not update this account.');
+    } finally {
+      setSavingId(null);
+    }
   }
 
   return (
@@ -29,6 +40,7 @@ export default function Users() {
         <p className="muted small" style={{ marginTop: -10 }}>Operators linked to your dealership by ROBOTRAC.</p>
       )}
       {error && <div className="error">{error}</div>}
+      {actionError && <div className="error">{actionError}</div>}
       {loading ? (
         <Loading />
       ) : users.length === 0 ? (
@@ -47,7 +59,7 @@ export default function Users() {
                   <td>{u.phone || '—'}</td>
                   <td>
                     {isAdmin ? (
-                      <select value={u.role} onChange={(e) => update(u, { role: e.target.value as Role })}>
+                      <select disabled={savingId === u.id} value={u.role} onChange={(e) => update(u, { role: e.target.value as Role })}>
                         <option value="operator">Operator</option>
                         <option value="dealer">Dealer</option>
                         <option value="admin">Admin</option>
@@ -59,7 +71,7 @@ export default function Users() {
                   {isAdmin && (
                     <td>
                       {u.role === 'operator' ? (
-                        <select value={u.dealerUid ?? ''} onChange={(e) => update(u, { dealerUid: e.target.value || null })}>
+                        <select disabled={savingId === u.id} value={u.dealerUid ?? ''} onChange={(e) => update(u, { dealerUid: e.target.value || null })}>
                           <option value="">— none —</option>
                           {dealers.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
                         </select>

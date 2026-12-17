@@ -33,10 +33,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!auth) return;
     return onAuthStateChanged(auth, (u) => {
       setUser(u);
-      if (!u) {
-        setProfile(null);
-        setLoading(false);
-      }
+      setProfile(null);
+      setLoading(Boolean(u));
     });
   }, []);
 

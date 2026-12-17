@@ -6,6 +6,12 @@ Cloud Functions, no credit card.
 Until you finish this, the website still builds and the Android app still works
 fully offline. The dashboard and cloud sync switch on once the secrets exist.
 
+The backend is Firebase Authentication and Cloud Firestore; app clients access
+Firestore directly, with `firestore.rules` enforcing roles, record ownership,
+licence activation and enquiry validation. There is no trusted service-account
+credential in either client. The service-account key below is used only by the
+GitHub deploy workflow and must never be added to the app or website.
+
 ## 1. Create the Firebase project
 1. Go to <https://console.firebase.google.com> → **Create a project**
    (e.g. `robotrac-x1pro`). Google Analytics is not needed.
@@ -52,6 +58,23 @@ Run workflow**.
 2. Firebase console → **Firestore → users →** your document → change `role`
    from `operator` to `admin`.
 3. Reload the dashboard — Licences, Users and Enquiries appear.
+
+## Backend data and access
+
+* `users/{uid}` stores the account profile and `admin`, `dealer` or `operator`
+  role. Public registration always creates an unassigned operator; promote the
+  first administrator manually as above.
+* `licences/{key}` stores generated keys and their activation state. A key can
+  be activated only once at a time; an operator can activate an unassigned key
+  or one assigned to their dealer.
+* `devices`, `fields` and `jobs` carry `ownerUid` and `dealerUid`. Operators see
+  their own records, dealers see records assigned to them, and admins see all.
+* `enquiries` accepts validated public contact-form submissions; only admins
+  can read them or change their status.
+
+The **Web & Firebase** workflow deploys hosting, Firestore rules and indexes
+after the Firebase secrets are configured. Do not grant the service account
+broader permissions than required for those deployments.
 
 ## Daily use
 * **Dealers**: they create an account; you set their role to `dealer` in

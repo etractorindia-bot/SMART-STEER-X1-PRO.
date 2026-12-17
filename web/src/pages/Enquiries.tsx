@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { doc, updateDoc } from 'firebase/firestore';
 import { requireDb } from '../lib/firebase';
 import { useCollection } from '../lib/useCollection';
@@ -9,7 +10,21 @@ const BADGE = { new: 'amber', contacted: 'blue', closed: 'grey' } as const;
 
 export default function Enquiries() {
   const { items, loading, error } = useCollection<Enquiry>('enquiries', [], 'all');
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [savingId, setSavingId] = useState<string | null>(null);
   const list = [...items].sort((a, b) => (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0));
+
+  async function updateStatus(id: string, status: Enquiry['status']) {
+    setActionError(null);
+    setSavingId(id);
+    try {
+      await updateDoc(doc(requireDb(), 'enquiries', id), { status });
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Could not update the enquiry.');
+    } finally {
+      setSavingId(null);
+    }
+  }
 
   return (
     <>
@@ -18,6 +33,7 @@ export default function Enquiries() {
         <span className="badge amber">{items.filter((e) => e.status === 'new').length} new</span>
       </header>
       {error && <div className="error">{error}</div>}
+      {actionError && <div className="error">{actionError}</div>}
       {loading ? (
         <Loading />
       ) : list.length === 0 ? (
@@ -40,8 +56,9 @@ export default function Enquiries() {
                   <td>
                     <select
                       className={`badge ${BADGE[e.status]}`}
+                      disabled={savingId === e.id}
                       value={e.status}
-                      onChange={(ev) => updateDoc(doc(requireDb(), 'enquiries', e.id), { status: ev.target.value })}
+                      onChange={(ev) => updateStatus(e.id, ev.target.value as Enquiry['status'])}
                     >
                       <option value="new">New</option>
                       <option value="contacted">Contacted</option>

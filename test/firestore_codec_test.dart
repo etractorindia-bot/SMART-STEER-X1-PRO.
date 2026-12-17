@@ -30,7 +30,8 @@ void main() {
     expect(strOf(decoded, 'missing', 'x'), 'x');
   });
 
-  test('non-finite doubles are stored as 0', () {
-    expect(encodeValue(double.nan), {'doubleValue': 0.0});
+  test('non-finite doubles are rejected', () {
+    expect(() => encodeValue(double.nan), throwsArgumentError);
+    expect(() => encodeValue(double.infinity), throwsArgumentError);
   });
 }

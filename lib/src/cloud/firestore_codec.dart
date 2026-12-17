@@ -5,7 +5,10 @@ Map<String, dynamic> encodeValue(Object? v) {
   if (v == null) return {'nullValue': null};
   if (v is bool) return {'booleanValue': v};
   if (v is int) return {'integerValue': v.toString()};
-  if (v is double) return {'doubleValue': v.isFinite ? v : 0.0};
+  if (v is double) {
+    if (!v.isFinite) throw ArgumentError.value(v, 'value', 'Must be finite');
+    return {'doubleValue': v};
+  }
   if (v is String) return {'stringValue': v};
   if (v is DateTime) return {'timestampValue': v.toUtc().toIso8601String()};
   if (v is Map<String, Object?>) {

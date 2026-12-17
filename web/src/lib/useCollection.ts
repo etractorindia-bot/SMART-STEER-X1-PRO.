@@ -21,33 +21,40 @@ export function useCollection<T extends { id: string }>(
   constraints: QueryConstraint[] | null,
   key = '',
 ) {
-  const [items, setItems] = useState<T[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const identity = `${name}:${key}:${constraints === null ? 'disabled' : 'enabled'}`;
+  const [result, setResult] = useState<{
+    identity: string;
+    items: T[];
+    loading: boolean;
+    error: string | null;
+  }>({ identity: '', items: [], loading: true, error: null });
 
   useEffect(() => {
     if (!db || constraints === null) {
-      setLoading(false);
+      setResult({ identity, items: [], loading: false, error: null });
       return;
     }
-    setLoading(true);
+    setResult({ identity, items: [], loading: true, error: null });
     return onSnapshot(
       query(collection(db, name), ...constraints),
       (snap) => {
-        setItems(snap.docs.map((d) => ({ id: d.id, ...d.data() }) as T));
-        setLoading(false);
-        setError(null);
+        setResult({
+          identity,
+          items: snap.docs.map((d) => ({ id: d.id, ...d.data() }) as T),
+          loading: false,
+          error: null,
+        });
       },
       (e) => {
-        setError(e.message);
-        setLoading(false);
+        setResult({ identity, items: [], loading: false, error: e.message });
       },
     );
     // `key` identifies the constraint set; QueryConstraint objects are not comparable.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [name, key, constraints === null]);
 
-  return { items, loading, error };
+  if (result.identity !== identity) return { items: [] as T[], loading: true, error: null };
+  return { items: result.items, loading: result.loading, error: result.error };
 }
 
 /** Convenience: role-scoped live collection. */

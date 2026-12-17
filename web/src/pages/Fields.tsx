@@ -33,11 +33,21 @@ export default function Fields() {
   const { profile } = useAuth();
   const { items, loading, error } = useScoped<FieldDoc>('fields');
   const [editing, setEditing] = useState<FieldDoc | 'new' | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
   const fields = [...items].sort((a, b) => a.name.localeCompare(b.name));
 
   async function remove(f: FieldDoc) {
     if (!confirm(`Delete field "${f.name}"?`)) return;
-    await deleteDoc(doc(requireDb(), 'fields', f.id));
+    setActionError(null);
+    setDeleting(f.id);
+    try {
+      await deleteDoc(doc(requireDb(), 'fields', f.id));
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Could not delete the field.');
+    } finally {
+      setDeleting(null);
+    }
   }
 
   return (
@@ -51,6 +61,7 @@ export default function Fields() {
         Saved fields can be loaded on the tractor from the Android app (Field setup → Cloud fields).
       </p>
       {error && <div className="error">{error}</div>}
+      {actionError && <div className="error">{actionError}</div>}
       {loading ? (
         <Loading />
       ) : fields.length === 0 ? (
@@ -75,7 +86,9 @@ export default function Fields() {
                   <button className="btn ghost small" onClick={() => setEditing(f)}>Edit</button>
                 )}
                 {(f.ownerUid === profile?.id || profile?.role === 'admin') && (
-                  <button className="btn danger small" onClick={() => remove(f)}>Delete</button>
+                  <button className="btn danger small" disabled={deleting === f.id} onClick={() => remove(f)}>
+                    {deleting === f.id ? 'Deleting…' : 'Delete'}
+                  </button>
                 )}
               </div>
             </div>
