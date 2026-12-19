@@ -15,6 +15,7 @@ import 'format.dart';
 import 'strings.dart';
 import 'theme.dart';
 import 'widgets.dart';
+import 'sensor_dashboard.dart';
 
 class TerminalScreen extends StatefulWidget {
   const TerminalScreen({super.key, this.controller});
@@ -405,7 +406,7 @@ class _TerminalScreenState extends State<TerminalScreen>
             '• Plans straight AB passes with headland U-turns or bulb '
             '(omega) turns based on the minimum turning radius.\n'
             '• Simulates travel at the set speed; turns run at 60 % speed.\n\n'
-            'SIMULATION ONLY. This app does not read GNSS/RTK, '
+            'SIMULATION ONLY. Phone GPS is read-only; external RTK is not integrated. '
             'does not send steering commands and must not be used to '
             'control a vehicle.',
           ),
@@ -465,7 +466,7 @@ class _TerminalScreenState extends State<TerminalScreen>
           const SizedBox(width: 10),
           const Flexible(
             child: Text(
-              'RT SMART STEER X1 PRO',
+              'RT SMART STEER X1 PRO V$appVersionShort',
               overflow: TextOverflow.ellipsis,
               style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 0.5),
             ),
@@ -493,7 +494,10 @@ class _TerminalScreenState extends State<TerminalScreen>
             tooltip: 'Menu',
             icon: const Icon(Icons.more_vert),
             onSelected: (v) {
-              if (v is AppLang) {
+              if (v == 'sensors') {
+                _sim.pause();
+                Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SensorDashboard()));
+              } else if (v is AppLang) {
                 settings.setLang(v);
               } else {
                 _showAbout();
@@ -511,6 +515,7 @@ class _TerminalScreenState extends State<TerminalScreen>
                   child: Text(langNames[l]!),
                 ),
               const PopupMenuDivider(),
+              const PopupMenuItem<Object>(value: 'sensors', child: Text('GPS & sensors')),
               PopupMenuItem<Object>(value: 'about', child: Text(tr('About'))),
             ],
           ),
@@ -852,7 +857,8 @@ class _TerminalScreenState extends State<TerminalScreen>
                     ? _sim.reset
                     : null,
                 icon: const Icon(Icons.restart_alt, size: 18),
-                label: Text(tr('Reset')),
+                label: FittedBox(fit: BoxFit.scaleDown, child: Text(tr('Reset'), maxLines: 1)),
+                style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 4)),
               ),
             ),
             const SizedBox(width: 8),
@@ -860,7 +866,8 @@ class _TerminalScreenState extends State<TerminalScreen>
               child: OutlinedButton.icon(
                 onPressed: hasPlan ? _copyReport : null,
                 icon: const Icon(Icons.copy_all, size: 18),
-                label: Text(tr('Report')),
+                label: FittedBox(fit: BoxFit.scaleDown, child: Text(tr('Report'), maxLines: 1)),
+                style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 4)),
               ),
             ),
           ]),
