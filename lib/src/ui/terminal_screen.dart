@@ -466,7 +466,7 @@ class _TerminalScreenState extends State<TerminalScreen>
           const SizedBox(width: 10),
           const Flexible(
             child: Text(
-              'RT SMART STEER X1 PRO V$appVersionShort',
+              'X1 PRO V$appVersionShort',
               overflow: TextOverflow.ellipsis,
               style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 0.5),
             ),
