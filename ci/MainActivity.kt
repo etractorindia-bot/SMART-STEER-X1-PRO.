@@ -54,7 +54,7 @@ class MainActivity : FlutterActivity() {
                 val manager = getSystemService(Context.USB_SERVICE) as UsbManager
                 when (call.method) {
                     "permission" -> {
-                        if (Build.VERSION.SDK_INT >= 31) requestPermissions(arrayOf("android.permission.BLUETOOTH_CONNECT"), 41)
+                        if (Build.VERSION.SDK_INT >= 31) requestPermissions(arrayOf("android.permission.BLUETOOTH_CONNECT", "android.permission.BLUETOOTH_SCAN"), 41)
                         result.success(null)
                     }
                     "devices" -> {
