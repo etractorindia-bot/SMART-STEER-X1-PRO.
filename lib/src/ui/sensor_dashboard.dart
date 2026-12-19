@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
+import 'hardware_diagnostics.dart';
+import '../gnss/diagnostic_csv.dart';
 import 'package:flutter/services.dart';
 import '../gnss/nmea_stream.dart';
 import '../cloud/cloud_service.dart';
@@ -100,9 +102,10 @@ class _SensorDashboardState extends State<SensorDashboard>
     try {
       final rows = await _store.pending(uid);
       for (final row in rows) {
+        if (cloud.session?.uid != uid) throw StateError('Account changed');
         final id = row['record_id'] as String;
         await cloud.uploadOfflineRecord(uid, id, row['payload'] as String,
-          row['created_at'] as String);
+          row['created_at'] as String).timeout(const Duration(seconds: 30));
         await _store.acknowledge(id, uid);
       }
       if (mounted) setState(() => _message = 'Uploaded ${rows.length} queued records');
@@ -230,7 +233,7 @@ class _SensorDashboardState extends State<SensorDashboard>
     final fresh = p != null &&
         DateTime.now().difference(p.timestamp).abs() <= const Duration(seconds: 10);
     return Scaffold(
-      appBar: AppBar(title: const Text('V10.4 • Sensor dashboard')),
+      appBar: AppBar(title: const Text('V10.5 • Sensor dashboard')),
       body: SafeArea(child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -257,6 +260,11 @@ class _SensorDashboardState extends State<SensorDashboard>
               'accuracy':p.accuracy, 'fixTime':p.timestamp.toIso8601String(),
             }), child: const Text('Save current GPS fix locally')),
           const Divider(),
+          OutlinedButton(onPressed: () async {
+            await _stopReceiver();
+            if (!context.mounted) return;
+            await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const HardwareDiagnostics()));
+          }, child: const Text('BLE / USB serial / phone IMU diagnostics')),
           Text('External GNSS: $_receiverStatus'),
           Wrap(spacing: 8, children: [
             OutlinedButton(onPressed: () async {
@@ -292,6 +300,15 @@ class _SensorDashboardState extends State<SensorDashboard>
               'source':'manual_nmea', ..._decoded!,
             }), child: const Text('Save sample locally')),
           ],
+          OutlinedButton(onPressed: _saving ? null : () async {
+            try {
+              final rows = await _store.list('gps_logs');
+              await Clipboard.setData(ClipboardData(text: diagnosticCsv(rows)));
+              if (mounted) setState(() => _message = 'Latest local records copied as CSV');
+            } catch (_) {
+              if (mounted) setState(() => _message = 'CSV export failed');
+            }
+          }, child: const Text('Copy local CSV (contains location data)')),
           OutlinedButton(onPressed: _history, child: const Text('View local history')),
           if (cloud.enabled && cloud.signedIn) ...[
             OutlinedButton(onPressed: _saving || _decoded == null ? null : () => _queueSample(),
