@@ -143,7 +143,10 @@ class CoveragePlanner {
   /// Builds a plan. The config must already be valid
   /// (see [FieldConfig.validate]).
   static CoveragePlan build(FieldConfig c) {
-    assert(c.validate().isEmpty, 'Invalid field configuration');
+    final errors = c.validate();
+    if (errors.isNotEmpty) {
+      throw ArgumentError('Invalid field configuration: $errors');
+    }
 
     final n = c.estimatedPasses;
     final usable = c.width - 2 * c.headland - c.implementWidth;

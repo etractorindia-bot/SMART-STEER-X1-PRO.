@@ -96,8 +96,9 @@ class SimulationController extends ChangeNotifier {
 
   /// Plans a new mission. Stops any running simulation.
   void load(FieldConfig config) {
+    final nextPlan = CoveragePlanner.build(config);
     _stopTimer();
-    _plan = CoveragePlanner.build(config);
+    _plan = nextPlan;
     _distance = 0;
     _elapsedSeconds = 0;
     _state = SimState.ready;
@@ -134,11 +135,13 @@ class SimulationController extends ChangeNotifier {
   }
 
   void setSpeed(double kmh) {
+    if (!kmh.isFinite) throw ArgumentError.value(kmh, 'kmh');
     _speedKmh = kmh.clamp(minSpeedKmh, maxSpeedKmh);
     notifyListeners();
   }
 
   void setTimeScale(int scale) {
+    if (!timeScales.contains(scale)) throw ArgumentError.value(scale, 'scale');
     _timeScale = scale;
     notifyListeners();
   }
@@ -147,6 +150,9 @@ class SimulationController extends ChangeNotifier {
   /// Public for tests; normally called by the internal timer.
   @visibleForTesting
   void advanceBy(double realSeconds) {
+    if (!realSeconds.isFinite || realSeconds < 0 || realSeconds > 60) {
+      throw ArgumentError.value(realSeconds, 'realSeconds');
+    }
     final p = _plan;
     if (p == null) return;
     var budget = realSeconds * _timeScale; // simulated seconds

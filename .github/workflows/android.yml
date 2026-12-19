@@ -49,6 +49,9 @@ jobs:
           grep -q 'android.permission.INTERNET' $MANIFEST || \
             sed -i 's#<manifest xmlns:android="http://schemas.android.com/apk/res/android">#&\n    <uses-permission android:name="android.permission.INTERNET"/>#' $MANIFEST
           grep -n 'INTERNET' $MANIFEST
+          for PERM in ACCESS_COARSE_LOCATION ACCESS_FINE_LOCATION; do
+            grep -q "android.permission.$PERM" "$MANIFEST" || sed -i "s#<application#<uses-permission android:name=\"android.permission.$PERM\"/>\n    <application#" "$MANIFEST"
+          done
 
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
@@ -73,7 +76,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: rt-smart-steer-x1-pro-v8
+          name: rt-smart-steer-x1-pro-${{ github.run_id }}
           path: |
             build/app/outputs/flutter-apk/app-release.apk
             build/app/outputs/flutter-apk/app-debug.apk

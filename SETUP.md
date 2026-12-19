@@ -68,3 +68,6 @@ about 1,500 times per working hour (telemetry every 5 s + job updates), so
 roughly **10 tractor-hours a day** stay free. For more, switch the project to
 the pay-as-you-go Blaze plan (cost is very low) or raise
 `CloudSync.liveInterval` in `lib/src/cloud/cloud_sync.dart`.
+
+## V10.2 configuration checklist
+Use the existing Firebase project and client configuration secrets above. Never commit service account keys or paste them into chat. Verify Authentication and Firestore rules in a staging project before production deployment. Run the Android workflow on develop/v10.0 only. Cloud sync remains disabled until valid configuration is supplied. Phone GPS and external NMEA parsing are read-only; physical steering remains disabled.
