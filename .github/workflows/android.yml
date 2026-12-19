@@ -49,7 +49,7 @@ jobs:
           grep -q 'android.permission.INTERNET' $MANIFEST || \
             sed -i 's#<manifest xmlns:android="http://schemas.android.com/apk/res/android">#&\n    <uses-permission android:name="android.permission.INTERNET"/>#' $MANIFEST
           grep -n 'INTERNET' $MANIFEST
-          sed -i 's#<application#<uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>\n    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>\n    <uses-feature android:name="android.hardware.usb.host" android:required="false"/>\n    <application#' "$MANIFEST"
+          sed -i 's#<application#<uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>\n    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>\n    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation"/>\n    <uses-feature android:name="android.hardware.usb.host" android:required="false"/>\n    <application#' "$MANIFEST"
           for PERM in ACCESS_COARSE_LOCATION ACCESS_FINE_LOCATION; do
             grep -q "android.permission.$PERM" "$MANIFEST" || sed -i "s#<application#<uses-permission android:name=\"android.permission.$PERM\"/>\n    <application#" "$MANIFEST"
           done
