@@ -6,6 +6,19 @@ import 'package:steer/src/planning/coverage_planner.dart';
 import 'package:steer/src/simulation/simulation_controller.dart';
 
 void main() {
+  group('V10 runtime guards', () {
+    test('planner rejects invalid configuration at runtime', () {
+      expect(() => CoveragePlanner.build(FieldConfig.defaults.copyWith(length: double.nan)), throwsArgumentError);
+    });
+    test('simulation rejects invalid numeric inputs', () {
+      final sim = SimulationController(manualClock: true)..load(FieldConfig.defaults);
+      expect(() => sim.setSpeed(double.nan), throwsArgumentError);
+      expect(() => sim.setTimeScale(0), throwsArgumentError);
+      expect(() => sim.advanceBy(double.infinity), throwsArgumentError);
+      expect(() => sim.advanceBy(-1), throwsArgumentError);
+      sim.dispose();
+    });
+  });
   group('FieldConfig.validate', () {
     test('defaults are valid', () {
       expect(FieldConfig.defaults.validate(), isEmpty);
