@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
+import 'package:flutter/services.dart';
+import '../gnss/nmea_stream.dart';
 import '../cloud/cloud_service.dart';
 import '../gnss/nmea_parser.dart';
 import '../storage/offline_store.dart';
@@ -27,6 +29,56 @@ class _SensorDashboardState extends State<SensorDashboard>
   Map<String, String>? _decoded;
   String _message = '';
   bool _saving = false;
+  static const _receiver = MethodChannel('robotrac/gnss_read');
+  NmeaStream _stream = NmeaStream();
+  String _receiverStatus = 'OFFLINE';
+  bool _polling = false;
+  bool _receiverActive = false;
+
+  Future<void> _chooseReceiver() async {
+    try {
+      final devices = await _receiver.invokeListMethod<dynamic>('devices') ?? [];
+      if (!mounted) return;
+      final id = await showDialog<String>(context: context, builder: (context) => SimpleDialog(
+        title: const Text('Paired Bluetooth SPP / USB receiver'),
+        children: [
+          for (final d in devices) SimpleDialogOption(
+            onPressed: () => Navigator.pop(context, d['id'] as String),
+            child: Text(d['name'].toString())),
+          if (devices.isEmpty) const Padding(padding: EdgeInsets.all(16),
+            child: Text('No devices. Pair Bluetooth or attach USB first.')),
+        ],
+      ));
+      if (id == null || !mounted) return;
+      _stream = NmeaStream();
+      final message = await _receiver.invokeMethod<String>('connect', {'id': id});
+      if (mounted) setState(() { _receiverActive = true; _receiverStatus = message ?? 'CONNECTING'; });
+    } catch (_) {
+      if (mounted) setState(() => _receiverStatus = 'Receiver unavailable');
+    }
+  }
+
+  Future<void> _pollReceiver() async {
+    if (!_receiverActive || _polling) return;
+    _polling = true;
+    try {
+      final result = await _receiver.invokeMapMethod<String, dynamic>('poll');
+      if (!mounted || !_receiverActive || result == null) return;
+      setState(() {
+        _receiverStatus = result['status'].toString();
+        _stream.add((result['bytes'] as List).cast<int>());
+      });
+    } catch (_) {
+      if (mounted) setState(() => _receiverStatus = 'Receiver error');
+    } finally { _polling = false; }
+  }
+
+  Future<void> _stopReceiver() async {
+    _receiverActive = false;
+    try { await _receiver.invokeMethod<void>('stop'); } catch (_) {}
+    if (mounted) setState(() { _receiverStatus = 'OFFLINE'; _stream = NmeaStream(); });
+  }
+
 
   Future<void> _save(Map<String, Object?> data) async {
     if (_saving) return;
@@ -61,15 +113,15 @@ class _SensorDashboardState extends State<SensorDashboard>
     }
   }
 
-  Future<void> _queueSample() async {
+  Future<void> _queueSample([Map<String, String>? receiverSample, String source = 'manual_nmea']) async {
     final uid = cloud.session?.uid;
-    final sample = _decoded;
+    final sample = receiverSample ?? _decoded;
     if (_saving || uid == null || sample == null || !cloud.enabled) return;
     setState(() => _saving = true);
     try {
       final random = Random.secure();
       final id = List.generate(32, (_) => random.nextInt(16).toRadixString(16)).join();
-      await _store.enqueue(id, uid, jsonEncode({'source': 'manual_nmea', ...sample}));
+      await _store.enqueue(id, uid, jsonEncode({'source': source, ...sample}));
       if (mounted) setState(() => _message = 'Queued for explicit cloud sync');
     } catch (_) {
       if (mounted) setState(() => _message = 'Queue failed');
@@ -100,6 +152,7 @@ class _SensorDashboardState extends State<SensorDashboard>
     WidgetsBinding.instance.addObserver(this);
     _clock = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() {});
+      unawaited(_pollReceiver());
     });
   }
 
@@ -156,7 +209,7 @@ class _SensorDashboardState extends State<SensorDashboard>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached ||
-        state == AppLifecycleState.hidden) _stop();
+        state == AppLifecycleState.hidden) { _stop(); unawaited(_stopReceiver()); }
   }
 
   @override
@@ -164,6 +217,8 @@ class _SensorDashboardState extends State<SensorDashboard>
     WidgetsBinding.instance.removeObserver(this);
     ++_generation;
     _clock?.cancel();
+    _receiverActive = false;
+    unawaited(_receiver.invokeMethod<void>('stop').catchError((Object _) {}));
     _nmea.dispose();
     unawaited(_subscription?.cancel());
     super.dispose();
@@ -175,7 +230,7 @@ class _SensorDashboardState extends State<SensorDashboard>
     final fresh = p != null &&
         DateTime.now().difference(p.timestamp).abs() <= const Duration(seconds: 10);
     return Scaffold(
-      appBar: AppBar(title: const Text('V10.3 • Sensor dashboard')),
+      appBar: AppBar(title: const Text('V10.4 • Sensor dashboard')),
       body: SafeArea(child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -202,6 +257,27 @@ class _SensorDashboardState extends State<SensorDashboard>
               'accuracy':p.accuracy, 'fixTime':p.timestamp.toIso8601String(),
             }), child: const Text('Save current GPS fix locally')),
           const Divider(),
+          Text('External GNSS: $_receiverStatus'),
+          Wrap(spacing: 8, children: [
+            OutlinedButton(onPressed: () async {
+              try { await _receiver.invokeMethod<void>('permission'); } catch (_) {}
+            }, child: const Text('Bluetooth permission')),
+            OutlinedButton(onPressed: _chooseReceiver, child: const Text('Choose receiver')),
+            OutlinedButton(onPressed: _stopReceiver, child: const Text('Disconnect')),
+          ]),
+          Text('Accepted: ${_stream.accepted} / Rejected: ${_stream.rejected}'),
+          if (_stream.receivedAt != null) ...[
+            Text(DateTime.now().difference(_stream.receivedAt!) > const Duration(seconds: 10)
+              ? 'STALE RECEIVER DATA' : 'Recent receiver sentence (not validated RTK fix)'),
+            for (final e in _stream.latest!.entries) Text('${e.key}: ${e.value}'),
+            OutlinedButton(onPressed: _saving ? null : () => _save({
+              'source': 'external_receiver', ..._stream.latest!,
+            }), child: const Text('Save receiver sample locally')),
+            if (cloud.enabled && cloud.signedIn)
+              OutlinedButton(onPressed: _saving ? null : () => _queueSample(_stream.latest, 'external_receiver'),
+                child: const Text('Queue receiver sample for cloud')),
+          ],
+          const Divider(),
           const Text('NMEA diagnostic input — manual sample, not live receiver'),
           TextField(controller: _nmea, maxLength: 256,
             decoration: const InputDecoration(labelText: 'Paste one NMEA sentence'),
@@ -218,14 +294,14 @@ class _SensorDashboardState extends State<SensorDashboard>
           ],
           OutlinedButton(onPressed: _history, child: const Text('View local history')),
           if (cloud.enabled && cloud.signedIn) ...[
-            OutlinedButton(onPressed: _saving || _decoded == null ? null : _queueSample,
+            OutlinedButton(onPressed: _saving || _decoded == null ? null : () => _queueSample(),
               child: const Text('Queue decoded sample for cloud')),
             OutlinedButton(onPressed: _saving ? null : _sync,
               child: const Text('Sync my queued samples')),
           ],
           Text(_message),
           const Divider(),
-          for (final name in ['External RTK-GNSS', 'IMU', 'Steering angle', 'ECU'])
+          for (final name in ['IMU', 'Steering angle', 'ECU'])
             ListTile(title: Text(name), subtitle: const Text('OFFLINE — interface not integrated')),
           const Text('Phone location is not RTK guidance. Records are saved locally only when you tap Save. Cloud upload requires sign-in and explicit queue and sync actions.'),
         ],
