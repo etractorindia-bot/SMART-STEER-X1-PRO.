@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../gnss/precision_diagnostics.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:usb_serial/usb_serial.dart';
@@ -20,6 +21,15 @@ class _HardwareDiagnosticsState extends State<HardwareDiagnostics> with WidgetsB
   final _stream = NmeaStream();
   String _status = 'OFFLINE';
   String _a = 'OFFLINE', _g = 'OFFLINE';
+  final _accHistory = <List<double>>[];
+  final _gyroHistory = <List<double>>[];
+  List<double>? _reference;
+  List<double>? _tilt;
+  void _append(List<List<double>> history, List<double> sample) {
+    if (!sample.every((v)=>v.isFinite)) return;
+    history.add(sample);
+    if (history.length > 120) history.removeAt(0);
+  }
   bool _busy = false;
   int _epoch = 0;
   int _baud = 9600;
@@ -95,10 +105,10 @@ class _HardwareDiagnosticsState extends State<HardwareDiagnostics> with WidgetsB
   void _imu() {
     if (_accel != null || _gyro != null) return;
     _accel = accelerometerEventStream(samplingPeriod: const Duration(milliseconds: 250)).listen((e) {
-      if (mounted) setState(() => _a = '${e.x.toStringAsFixed(2)}, ${e.y.toStringAsFixed(2)}, ${e.z.toStringAsFixed(2)} m/s²');
+      if (mounted) setState(() { _append(_accHistory,[e.x,e.y,e.z]); _tilt = tilt(e.x,e.y,e.z); _a = '${e.x.toStringAsFixed(2)}, ${e.y.toStringAsFixed(2)}, ${e.z.toStringAsFixed(2)} m/s²'; });
     }, onError: (Object e) { if (mounted) setState(() => _a = 'Unavailable'); });
     _gyro = gyroscopeEventStream(samplingPeriod: const Duration(milliseconds: 250)).listen((e) {
-      if (mounted) setState(() => _g = '${e.x.toStringAsFixed(2)}, ${e.y.toStringAsFixed(2)}, ${e.z.toStringAsFixed(2)} rad/s');
+      if (mounted) setState(() { _append(_gyroHistory,[e.x,e.y,e.z]); _g = '${e.x.toStringAsFixed(2)}, ${e.y.toStringAsFixed(2)}, ${e.z.toStringAsFixed(2)} rad/s'; });
     }, onError: (Object e) { if (mounted) setState(() => _g = 'Unavailable'); });
   }
   @override
@@ -113,7 +123,7 @@ class _HardwareDiagnosticsState extends State<HardwareDiagnostics> with WidgetsB
   }
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('V10.5 Hardware diagnostics')),
+    appBar: AppBar(title: const Text('V10.6 Hardware diagnostics')),
     body: ListView(padding: const EdgeInsets.all(16), children: [
       const Text('READ ONLY — STEERING DISABLED'),
       Text(_status),
@@ -128,7 +138,35 @@ class _HardwareDiagnosticsState extends State<HardwareDiagnostics> with WidgetsB
       OutlinedButton(onPressed: _imu, child: const Text('Start phone IMU')),
       Text('Accelerometer XYZ: $_a'),
       Text('Gyroscope XYZ: $_g'),
+      if (_tilt != null && _accel != null)
+        Text('Diagnostic roll / pitch: ${(_tilt![0]-(_reference?[0] ?? 0)).toStringAsFixed(1)} / ${(_tilt![1]-(_reference?[1] ?? 0)).toStringAsFixed(1)}°'),
+      OutlinedButton(onPressed: _tilt == null || _accel == null ? null : () => setState(()=>_reference=List<double>.of(_tilt!)), child: const Text('Set stationary tilt reference')),
+      OutlinedButton(onPressed: ()=>setState(()=>_reference=null), child: const Text('Clear reference')),
+      const Text('Tilt estimate only; hold stationary. Not calibrated sensor fusion. XYZ: red / green / blue'),
+      SizedBox(height:120,child:CustomPaint(painter:_Trace(List.of(_accHistory),20))),
+      SizedBox(height:120,child:CustomPaint(painter:_Trace(List.of(_gyroHistory),4))),
       const Text('Phone IMU is not a calibrated tractor IMU. BLE notification subscription and USB line setup are transport configuration only. No steering commands.'),
     ]),
   );
+}
+
+class _Trace extends CustomPainter {
+  final List<List<double>> samples;
+  final double scale;
+  _Trace(this.samples,this.scale);
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawLine(Offset(0,size.height/2),Offset(size.width,size.height/2),Paint()..color=Colors.grey);
+    for(var axis=0;axis<3;axis++){
+      final path=Path();
+      for(var i=0;i<samples.length;i++){
+        final x=i*size.width/119;
+        final y=size.height/2-(samples[i][axis]/scale).clamp(-1.0,1.0)*size.height/2;
+        if(i==0){path.moveTo(x,y);}else{path.lineTo(x,y);}
+      }
+      canvas.drawPath(path,Paint()..color=[Colors.red,Colors.green,Colors.blue][axis]..style=PaintingStyle.stroke..strokeWidth=2);
+    }
+  }
+  @override
+  bool shouldRepaint(covariant _Trace oldDelegate)=>true;
 }
