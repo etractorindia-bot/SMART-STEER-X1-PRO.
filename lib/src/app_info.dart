@@ -1,4 +1,4 @@
 const String appBrand = 'ROBOTRAC';
 const String appName = 'RT Smart Steer X1 PRO';
-const String appVersion = '10.3.0-dev.1';
-const String appVersionShort = '10.3';
+const String appVersion = '10.4.0-dev.1';
+const String appVersionShort = '10.4';
