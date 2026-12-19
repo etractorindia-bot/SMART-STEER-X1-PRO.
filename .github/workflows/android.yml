@@ -10,6 +10,11 @@ on:
       - '.github/workflows/web.yml'
       - '*.md'
 
+# Cancel superseded builds of the same source branch.
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: write
 
@@ -83,13 +88,32 @@ jobs:
             build/app/outputs/flutter-apk/app-debug.apk
 
       - name: Publish APK to apk-builds branch
+        if: github.ref == 'refs/heads/develop/v10.0'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          mkdir -p /tmp/apk
+          set -euo pipefail
+          REMOTE="https://x-access-token:$GH_TOKEN@github.com/${GITHUB_REPOSITORY}.git"
           VER=$(grep '^version:' pubspec.yaml | awk '{print $2}' | cut -d+ -f1)
+          mkdir -p /tmp/apk
           cp build/app/outputs/flutter-apk/app-release.apk "/tmp/apk/RT-Smart-Steer-X1-PRO-v$VER.apk"
           cd /tmp/apk
           git init -q -b apk-builds
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
+          printf '%s\n' "$GITHUB_SHA" > source-commit.txt
           git add . && git commit -q -m "APK v$VER from ${GITHUB_SHA::7}"
-          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" apk-builds
+          for attempt in 1 2 3; do
+            EXPECTED=$(git ls-remote "$REMOTE" refs/heads/apk-builds | cut -f1)
+            HEAD_SHA=$(git ls-remote "$REMOTE" refs/heads/develop/v10.0 | cut -f1)
+            if [ "$HEAD_SHA" != "$GITHUB_SHA" ]; then
+              echo "::notice::Superseded build; artifact retained, publishing skipped"
+              exit 0
+            fi
+            if git push --force-with-lease="refs/heads/apk-builds:$EXPECTED" "$REMOTE" HEAD:refs/heads/apk-builds; then
+              exit 0
+            fi
+            sleep "$attempt"
+          done
+          echo "::error::APK publishing conflict after three attempts; artifact retained"
+          exit 1
