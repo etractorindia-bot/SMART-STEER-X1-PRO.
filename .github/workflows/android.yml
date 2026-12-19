@@ -34,6 +34,8 @@ jobs:
           flutter create --platforms=android --org in.robotrac --project-name steer .
           git checkout -- lib pubspec.yaml analysis_options.yaml
           rm -f test/widget_test.dart
+          sed -i 's/ndkVersion = flutter.ndkVersion/ndkVersion = "27.0.12077973"/' android/app/build.gradle.kts
+          grep -F 'ndkVersion = "27.0.12077973"' android/app/build.gradle.kts
 
       - name: Apply ROBOTRAC branding and keep-screen-on activity
         run: |
