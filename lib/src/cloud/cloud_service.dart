@@ -277,6 +277,16 @@ class CloudService extends ChangeNotifier {
     }
   }
 
+  /// Upload only explicitly queued diagnostic records for the current account.
+  Future<void> uploadOfflineRecord(String uid, String id, String payload, String createdAt) async {
+    if (!enabled || _requireSession().uid != uid) {
+      throw CloudException('Account changed or cloud disabled');
+    }
+    await _rest.patch('users/$uid/offlineRecords/$id', {
+      'payload': payload, 'createdAt': createdAt, 'kind': 'gps_logs',
+    });
+  }
+
   // ---------------------------------------------------------------- helpers
 
   AuthSession _requireSession() {
