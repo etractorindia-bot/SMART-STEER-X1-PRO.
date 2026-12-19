@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
 class RtColors {
-  static const navy = Color(0xFF07182E);
-  static const panel = Color(0xFF0D2442);
-  static const panelBorder = Color(0xFF1C3A60);
-  static const blue = Color(0xFF008ACB);
+  static const navy = Color(0xFF101412);
+  static const panel = Color(0xFF1B2420);
+  static const panelBorder = Color(0xFF45554C);
+  static const blue = Color(0xFF76ED52);
   static const red = Color(0xFFE0262B);
   static const amber = Color(0xFFFFB300);
   static const soil = Color(0xFF3B2F22);
@@ -20,7 +20,7 @@ ThemeData buildTheme() {
     brightness: Brightness.dark,
   ).copyWith(
     primary: RtColors.blue,
-    secondary: RtColors.red,
+    secondary: const Color(0xFFBFC8C5),
     surface: RtColors.panel,
     error: const Color(0xFFFF6B6B),
   );
@@ -32,7 +32,7 @@ ThemeData buildTheme() {
     fontFamilyFallback: const ['NotoSansDevanagari', 'DejaVuSymbols'],
     scaffoldBackgroundColor: RtColors.navy,
     appBarTheme: const AppBarTheme(
-      backgroundColor: Color(0xFF0A1F3A),
+      backgroundColor: Color(0xFF151D19),
       foregroundColor: Colors.white,
       elevation: 0,
       toolbarHeight: 52,
