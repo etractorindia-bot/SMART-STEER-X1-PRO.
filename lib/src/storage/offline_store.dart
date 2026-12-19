@@ -4,12 +4,34 @@ import 'package:sqflite/sqflite.dart';
 class OfflineStore {
   Future<Database> open() async {
     final root = await getDatabasesPath();
-    return openDatabase('$root/x1pro_v102.db', version: 1,
+    return openDatabase('$root/x1pro_v102.db', version: 2,
+      onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 2) await _createQueue(db);
+      },
       onCreate: (db, version) async {
         for (final table in ['fields','missions','gps_logs']) {
           await db.execute('CREATE TABLE $table (id INTEGER PRIMARY KEY AUTOINCREMENT, created_at TEXT NOT NULL, payload TEXT NOT NULL)');
         }
+        await _createQueue(db);
       });
+  }
+  static Future<void> _createQueue(Database db) => db.execute(
+    'CREATE TABLE sync_queue (record_id TEXT PRIMARY KEY, owner_uid TEXT NOT NULL, created_at TEXT NOT NULL, payload TEXT NOT NULL)');
+  Future<void> enqueue(String id, String uid, String payload) async {
+    if (id.isEmpty || uid.isEmpty || payload.length > 8192) {
+      throw ArgumentError('Invalid sync record');
+    }
+    final db = await open();
+    await db.insert('sync_queue', {'record_id': id, 'owner_uid': uid,
+      'created_at': DateTime.now().toUtc().toIso8601String(), 'payload': payload});
+  }
+  Future<List<Map<String,Object?>>> pending(String uid) async {
+    final db = await open();
+    return db.query('sync_queue', where: 'owner_uid = ?', whereArgs: [uid], orderBy: 'created_at', limit: 100);
+  }
+  Future<void> acknowledge(String id, String uid) async {
+    final db = await open();
+    await db.delete('sync_queue', where: 'record_id = ? AND owner_uid = ?', whereArgs: [id, uid]);
   }
   Future<int> save(String table, String payload) async {
     _validate(table);
