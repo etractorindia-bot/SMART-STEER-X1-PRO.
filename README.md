@@ -58,23 +58,29 @@ The workflow generates the Android project, applies the ROBOTRAC launcher icons
 and app name, installs a `MainActivity` that keeps the screen on, then runs
 `flutter analyze`, the unit tests and both builds.
 
-> The release APK is signed with the default debug key. Before publishing on
-> Google Play, create your own upload keystore and configure signing.
+> CI signs APKs with the repository's stable debug key so reinstalling an
+> update keeps the same signature. Before publishing on Google Play, create
+> your own upload keystore and configure signing.
 
 ## Build locally
 
 ```bash
 flutter create --platforms=android --org in.robotrac --project-name steer .
+sed -i 's/^    namespace = .*/    namespace = "com.robotrac.steer"/' android/app/build.gradle.kts
 git checkout -- lib pubspec.yaml analysis_options.yaml   # or restore from backup
 rm -f test/widget_test.dart
 cp -r branding/mipmap-* android/app/src/main/res/
 cp ci/MainActivity.kt android/app/src/main/kotlin/in/robotrac/steer/MainActivity.kt
 # set android:label="RT Smart Steer X1 PRO" in android/app/src/main/AndroidManifest.xml
-flutter pub get && flutter test && flutter build apk --release
+python3 ci/apply_signing.py
+flutter pub get && flutter analyze && flutter test && flutter build apk --release
 ```
 
-`ci/MainActivity.kt` matters: `in` is a Kotlin keyword, so the package line
-must be written ``package `in`.robotrac.steer`` or the build fails.
+The app's Android application ID remains `in.robotrac.steer`. Android's
+Gradle namespace must instead use a valid Java package identifier, so the
+generated namespace is changed to `com.robotrac.steer`. The Kotlin package
+still escapes the keyword as ``package `in`.robotrac.steer`` in
+`ci/MainActivity.kt`.
 
 ## Project layout
 
