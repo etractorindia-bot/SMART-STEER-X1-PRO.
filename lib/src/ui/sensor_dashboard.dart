@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
+import '../cloud/cloud_service.dart';
 import '../gnss/nmea_parser.dart';
 import '../storage/offline_store.dart';
 import 'package:flutter/material.dart';
@@ -34,6 +36,43 @@ class _SensorDashboardState extends State<SensorDashboard>
       if (mounted) setState(() => _message = 'Saved locally');
     } catch (_) {
       if (mounted) setState(() => _message = 'Local save failed');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _sync() async {
+    final uid = cloud.session?.uid;
+    if (_saving || uid == null || !cloud.enabled) return;
+    setState(() => _saving = true);
+    try {
+      final rows = await _store.pending(uid);
+      for (final row in rows) {
+        final id = row['record_id'] as String;
+        await cloud.uploadOfflineRecord(uid, id, row['payload'] as String,
+          row['created_at'] as String);
+        await _store.acknowledge(id, uid);
+      }
+      if (mounted) setState(() => _message = 'Uploaded ${rows.length} queued records');
+    } catch (_) {
+      if (mounted) setState(() => _message = 'Sync paused; unsent records retained');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _queueSample() async {
+    final uid = cloud.session?.uid;
+    final sample = _decoded;
+    if (_saving || uid == null || sample == null || !cloud.enabled) return;
+    setState(() => _saving = true);
+    try {
+      final random = Random.secure();
+      final id = List.generate(32, (_) => random.nextInt(16).toRadixString(16)).join();
+      await _store.enqueue(id, uid, jsonEncode({'source': 'manual_nmea', ...sample}));
+      if (mounted) setState(() => _message = 'Queued for explicit cloud sync');
+    } catch (_) {
+      if (mounted) setState(() => _message = 'Queue failed');
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -136,7 +175,7 @@ class _SensorDashboardState extends State<SensorDashboard>
     final fresh = p != null &&
         DateTime.now().difference(p.timestamp).abs() <= const Duration(seconds: 10);
     return Scaffold(
-      appBar: AppBar(title: const Text('V10.2 • Sensor dashboard')),
+      appBar: AppBar(title: const Text('V10.3 • Sensor dashboard')),
       body: SafeArea(child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -178,11 +217,17 @@ class _SensorDashboardState extends State<SensorDashboard>
             }), child: const Text('Save sample locally')),
           ],
           OutlinedButton(onPressed: _history, child: const Text('View local history')),
+          if (cloud.enabled && cloud.signedIn) ...[
+            OutlinedButton(onPressed: _saving || _decoded == null ? null : _queueSample,
+              child: const Text('Queue decoded sample for cloud')),
+            OutlinedButton(onPressed: _saving ? null : _sync,
+              child: const Text('Sync my queued samples')),
+          ],
           Text(_message),
           const Divider(),
           for (final name in ['External RTK-GNSS', 'IMU', 'Steering angle', 'ECU'])
             ListTile(title: Text(name), subtitle: const Text('OFFLINE — interface not integrated')),
-          const Text('Phone location is not RTK guidance. Records are saved locally only when you tap Save. This screen does not upload records.'),
+          const Text('Phone location is not RTK guidance. Records are saved locally only when you tap Save. Cloud upload requires sign-in and explicit queue and sync actions.'),
         ],
       )),
     );
