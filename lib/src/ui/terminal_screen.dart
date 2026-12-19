@@ -1,3 +1,4 @@
+import '../gnss/precision_diagnostics.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -775,6 +776,12 @@ class _TerminalScreenState extends State<TerminalScreen>
         padding: const EdgeInsets.all(12),
         children: [
           SectionTitle(tr('MISSION')),
+          if (plan != null) ...[
+            Text('Field coverage / शेत कव्हरेज: ${coverage(_sim.workedAreaM2,plan.config.areaM2).toStringAsFixed(1)}%'),
+            Text('Planned interior coverage: ${coverage(plan.coveredAreaM2,plan.config.areaM2).toStringAsFixed(1)}%'),
+            Text('Remaining outside planned swaths: ${formatAcres(plan.config.areaM2-plan.coveredAreaM2)}'),
+            Text('Headland: ${plan.config.headland} m; turns ${plan.turnsFitHeadland ? "fit" : "do not fit"}. Headland work passes not planned.'),
+          ],
           _statRow(
             StatTile(
               label: tr('PROGRESS'),
