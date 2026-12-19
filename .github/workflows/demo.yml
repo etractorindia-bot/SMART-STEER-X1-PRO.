@@ -27,6 +27,8 @@ jobs:
       - name: Prepare project
         run: |
           flutter create --platforms=android --org in.robotrac --project-name steer .
+          sed -i 's/^    namespace = .*/    namespace = "com.robotrac.steer"/' android/app/build.gradle.kts
+          grep -n 'namespace = "com.robotrac.steer"' android/app/build.gradle.kts
           git checkout -- lib pubspec.yaml analysis_options.yaml
           rm -f test/widget_test.dart
           flutter pub get
