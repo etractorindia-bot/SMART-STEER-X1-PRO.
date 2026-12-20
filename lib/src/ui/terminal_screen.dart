@@ -1,3 +1,4 @@
+import '../gnss/headland_preview.dart';
 import '../gnss/precision_diagnostics.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -779,8 +780,11 @@ class _TerminalScreenState extends State<TerminalScreen>
           if (plan != null) ...[
             Text('Field coverage / शेत कव्हरेज: ${coverage(_sim.workedAreaM2,plan.config.areaM2).toStringAsFixed(1)}%'),
             Text('Planned interior coverage: ${coverage(plan.coveredAreaM2,plan.config.areaM2).toStringAsFixed(1)}%'),
+            Text('Headland preview / बांध फेऱ्या: ${headlandRings(plan.config.width,plan.config.length,plan.config.headland,plan.config.implementWidth).length}'),
+            Text('Nominal headland area: ${formatAcres(nominalHeadlandArea(plan.config.width,plan.config.length,plan.config.headland))}'),
+            SizedBox(height:100, width:double.infinity, child:CustomPaint(painter:_HeadlandPreview(headlandRings(plan.config.width,plan.config.length,plan.config.headland,plan.config.implementWidth),plan.config.width,plan.config.length))),
             Text('Remaining outside planned swaths: ${formatAcres(plan.config.areaM2-plan.coveredAreaM2)}'),
-            Text('Headland: ${plan.config.headland} m; turns ${plan.turnsFitHeadland ? "fit" : "do not fit"}. Headland work passes not planned.'),
+            Text('Headland: ${plan.config.headland} m; turns ${plan.turnsFitHeadland ? "fit" : "do not fit"}. Headland preview only; not executed.'),
           ],
           _statRow(
             StatTile(
@@ -918,4 +922,20 @@ class _TerminalScreenState extends State<TerminalScreen>
       label: Text(label),
     );
   }
+}
+
+class _HeadlandPreview extends CustomPainter {
+ final List<List<double>> rings;
+ final double width,length;
+ _HeadlandPreview(this.rings,this.width,this.length);
+ @override
+ void paint(Canvas canvas,Size size){
+ if(rings.isEmpty || width<=0 || length<=0)return;
+ final paint=Paint()..color=Colors.amber..style=PaintingStyle.stroke..strokeWidth=1;
+ for(final r in rings){
+ canvas.drawRect(Rect.fromLTRB(r[0]/width*size.width,r[1]/length*size.height,r[2]/width*size.width,r[3]/length*size.height),paint);
+ }
+ }
+ @override
+ bool shouldRepaint(covariant _HeadlandPreview oldDelegate)=>true;
 }
