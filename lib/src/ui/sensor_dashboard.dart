@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../gnss/mapping_validation.dart';
 import '../gnss/field_geometry.dart';
 import '../gnss/precision_diagnostics.dart';
 import 'package:file_picker/file_picker.dart';
@@ -33,6 +34,8 @@ class _SensorDashboardState extends State<SensorDashboard>
   final _boundary = <Map<String, double>>[];
   final _track = <GeoPoint>[];
   bool _recording = false;
+  String _trackReason = 'Waiting for recording';
+  int _rejected = 0;
   Future<void> _openField() async {
     try {
       final rows=await _store.list('fields');
@@ -43,7 +46,7 @@ class _SensorDashboardState extends State<SensorDashboard>
       if(selected==null || !mounted)return;
       final data=jsonDecode(selected) as Map;
       final points=(data['points'] as List).map((v)=>Map<String,double>.from((v as Map).map((k,x)=>MapEntry(k.toString(),(x as num).toDouble())))).toList();
-      if(points.length<3 || points.length>500 || !points.every(validPoint))throw StateError('Invalid boundary');
+      if(boundaryError(points)!=null)throw StateError('Invalid boundary');
       setState((){_boundary..clear()..addAll(points);_message='Field reopened';});
     }catch(_){if(mounted)setState(()=>_message='Field unavailable');}
   }
@@ -208,8 +211,11 @@ class _SensorDashboardState extends State<SensorDashboard>
         setState(() {
           _position = position; _status = 'PHONE GPS';
           final point=<String,double>{'latitude':position.latitude,'longitude':position.longitude,'accuracy':position.accuracy};
-          if(_recording && _track.length<2000 && position.accuracy>=0 && position.accuracy<=10 && validPoint(point) && DateTime.now().difference(position.timestamp).abs()<=const Duration(seconds:10)){
-            if(_track.isEmpty || trackLength([_track.last,point])>=2) _track.add(point);
+          if (_recording && _track.length < 2000) {
+            final reason = gpsRejection(point, position.accuracy, DateTime.now().difference(position.timestamp));
+            if (reason != null) { _trackReason = reason; _rejected++; }
+            else if (_track.isNotEmpty && trackLength([_track.last,point]) < 2) { _trackReason = 'Movement below 2 m'; _rejected++; }
+            else { _track.add(point); _trackReason = 'Point accepted'; }
           }
           if(_track.length>=2000)_recording=false;
         });
@@ -297,20 +303,22 @@ class _SensorDashboardState extends State<SensorDashboard>
           SizedBox(height:200,width:double.infinity,child:CustomPaint(painter:_LocalMap(List.of(_boundary),List.of(_track),p!=null && fresh ? {'latitude':p.latitude,'longitude':p.longitude}:null))),
           const Text('Local coordinate sketch, not a basemap or navigation guidance'),
           Text('Track / मार्ग: ${_track.length} points • ${trackLength(_track).toStringAsFixed(1)} m'),
+          Text('Recording diagnostics / नोंद तपासणी: $_trackReason • rejected: $_rejected'),
           Wrap(spacing:8,children:[
             OutlinedButton(onPressed:_subscription==null || _recording || _track.length>=2000 ? null : ()=>setState(()=>_recording=true),child:const Text('Record track / मार्ग नोंद')),
             OutlinedButton(onPressed:!_recording?null:()=>setState(()=>_recording=false),child:const Text('Stop recording')),
             OutlinedButton(onPressed:_recording || _track.isEmpty?null:()=>setState(()=>_track.clear()),child:const Text('Clear track')),
             OutlinedButton(onPressed:_saving || _recording || _track.isEmpty?null:()=>_save({'source':'phone_track','points':_track}),child:const Text('Save track locally')),
           ]),
-          Text('Estimated polygon area / क्षेत्र: ${polygonArea(_boundary).toStringAsFixed(1)} m² (simple polygon only)'),
+          if (boundaryError(_boundary) != null) Text('Boundary validation: ${boundaryError(_boundary)}'),
+          if (boundaryError(_boundary) == null) Text('Estimated polygon area / क्षेत्र: ${polygonArea(_boundary).toStringAsFixed(1)} m² (simple polygon only)'),
           OutlinedButton(onPressed:_saving?null:_openField,child:const Text('Open saved field / शेत उघडा')),
           const Divider(),
           Text('Boundary points / शेत सीमा: ${_boundary.length} (diagnostic only)'),
           Wrap(spacing:8,children:[
-            OutlinedButton(onPressed: p == null || !fresh || !p.accuracy.isFinite || p.accuracy < 0 || p.accuracy > 10 || _boundary.length >= 500 ? null : () => setState(()=>_boundary.add({'latitude':p.latitude,'longitude':p.longitude,'accuracy':p.accuracy})),child:const Text('Add boundary point / बिंदू जोडा')),
+            OutlinedButton(onPressed: p == null || !fresh || !p.accuracy.isFinite || p.accuracy < 0 || p.accuracy > 10 || !validPoint({'latitude':p.latitude,'longitude':p.longitude}) || _boundary.length >= 500 ? null : () => setState(()=>_boundary.add({'latitude':p.latitude,'longitude':p.longitude,'accuracy':p.accuracy})),child:const Text('Add boundary point / बिंदू जोडा')),
             OutlinedButton(onPressed: _boundary.isEmpty ? null : ()=>setState(()=>_boundary.removeLast()),child:const Text('Undo / मागे')),
-            OutlinedButton(onPressed: _boundary.length < 3 || _saving ? null : () async {
+            OutlinedButton(onPressed: boundaryError(_boundary) != null || _saving ? null : () async {
               setState(()=>_saving=true);
               try {
                 await _store.save('fields',jsonEncode({'source':'phone_boundary_preview','points':_boundary}));
