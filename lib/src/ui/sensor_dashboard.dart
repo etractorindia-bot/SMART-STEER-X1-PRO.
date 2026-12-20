@@ -28,6 +28,8 @@ class _SensorDashboardState extends State<SensorDashboard>
   Position? _position;
   String _status = 'OFFLINE';
   bool _starting = false;
+  DateTime? _requestedAt;
+  final _boundary = <Map<String, double>>[];
   int _generation = 0;
   final _nmea = TextEditingController();
   final _store = OfflineStore();
@@ -166,7 +168,7 @@ class _SensorDashboardState extends State<SensorDashboard>
   Future<void> _start() async {
     if (_starting || _subscription != null) return;
     final generation = ++_generation;
-    setState(() { _starting = true; _status = 'CHECKING'; });
+    setState(() { _starting = true; _requestedAt = DateTime.now(); _status = 'CHECKING'; });
     try {
       if (!await Geolocator.isLocationServiceEnabled()) {
         throw StateError('Enable phone location services');
@@ -237,7 +239,7 @@ class _SensorDashboardState extends State<SensorDashboard>
     final fresh = p != null &&
         DateTime.now().difference(p.timestamp).abs() <= const Duration(seconds: 10);
     return Scaffold(
-      appBar: AppBar(title: const Text('V10.6 • Sensor dashboard')),
+      appBar: AppBar(title: const Text('V10.7 • Sensor dashboard')),
       body: SafeArea(child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -250,6 +252,10 @@ class _SensorDashboardState extends State<SensorDashboard>
               child: const Text('Start GPS')),
             OutlinedButton(onPressed: () => _stop(), child: const Text('Stop GPS')),
           ]),
+          if (_requestedAt != null && _subscription != null && p == null)
+            Text('GPS acquisition / GPS सिग्नल प्रतीक्षा: ${DateTime.now().difference(_requestedAt!).inSeconds} s'),
+          if (p != null)
+            Text('Fix age / सिग्नल वय: ${DateTime.now().difference(p.timestamp).inSeconds} s'),
           if (p != null && fresh) ...[
             Text('Latitude: ${p.latitude.toStringAsFixed(6)}'),
             Text('Longitude: ${p.longitude.toStringAsFixed(6)}'),
@@ -263,6 +269,21 @@ class _SensorDashboardState extends State<SensorDashboard>
               'source':'phone', 'latitude':p.latitude, 'longitude':p.longitude,
               'accuracy':p.accuracy, 'fixTime':p.timestamp.toIso8601String(),
             }), child: const Text('Save current GPS fix locally')),
+          const Divider(),
+          Text('Boundary points / शेत सीमा: ${_boundary.length} (diagnostic only)'),
+          Wrap(spacing:8,children:[
+            OutlinedButton(onPressed: p == null || !fresh || p.accuracy > 10 || _boundary.length >= 500 ? null : () => setState(()=>_boundary.add({'latitude':p.latitude,'longitude':p.longitude,'accuracy':p.accuracy})),child:const Text('Add boundary point / बिंदू जोडा')),
+            OutlinedButton(onPressed: _boundary.isEmpty ? null : ()=>setState(()=>_boundary.removeLast()),child:const Text('Undo / मागे')),
+            OutlinedButton(onPressed: _boundary.length < 3 || _saving ? null : () async {
+              setState(()=>_saving=true);
+              try {
+                await _store.save('fields',jsonEncode({'source':'phone_boundary_preview','points':_boundary}));
+                if(mounted) setState(()=>_message='Boundary saved locally');
+              } catch (_) { if(mounted) setState(()=>_message='Boundary save failed'); }
+              finally { if(mounted) setState(()=>_saving=false); }
+            },child:const Text('Save boundary locally / सीमा जतन करा')),
+          ]),
+          const Text('Phone GPS boundary is not survey-grade or steering guidance.'),
           const Divider(),
           OutlinedButton(onPressed: () async {
             await _stopReceiver();
