@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../app_info.dart';
 import '../gnss/precision_diagnostics.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
@@ -123,7 +124,7 @@ class _HardwareDiagnosticsState extends State<HardwareDiagnostics> with WidgetsB
   }
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('V10.6 Hardware diagnostics')),
+    appBar: AppBar(title: const Text('V$appVersionShort Hardware diagnostics')),
     body: ListView(padding: const EdgeInsets.all(16), children: [
       const Text('READ ONLY — STEERING DISABLED'),
       Text(_status),
