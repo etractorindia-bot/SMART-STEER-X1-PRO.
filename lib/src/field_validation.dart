@@ -10,5 +10,11 @@ class FieldValidation {
   }
   static bool freshTelemetry(Duration age, {Duration limit = const Duration(seconds: 3)}) =>
       !age.isNegative && !limit.isNegative && age <= limit;
+  static bool validVector(double x, double y, double z) =>
+      x.isFinite && y.isFinite && z.isFinite;
+  static bool validReceiverBytes(List<int> bytes) =>
+      bytes.length <= 65536 && bytes.every((b) => b >= 0 && b <= 255);
+  static bool canSync(String? expected, String? current, bool enabled) =>
+      enabled && expected != null && expected.isNotEmpty && expected == current;
   static bool get physicalSteeringEnabled => false;
 }
