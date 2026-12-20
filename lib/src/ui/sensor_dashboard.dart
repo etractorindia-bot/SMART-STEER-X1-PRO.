@@ -322,7 +322,7 @@ class _SensorDashboardState extends State<SensorDashboard>
               'accuracy':p.accuracy, 'fixTime':p.timestamp.toIso8601String(),
             }), child: const Text('Save current GPS fix locally')),
           if(p!=null && fresh) Text('Accuracy quality / अचूकता: ${accuracyLabel(p.accuracy)}'),
-          SizedBox(height:200,width:double.infinity,child:CustomPaint(painter:_LocalMap(List.of(_boundary),List.of(_track),p!=null && fresh ? {'latitude':p.latitude,'longitude':p.longitude}:null))),
+          SizedBox(height:200,width:double.infinity,child:CustomPaint(painter:_LocalMap(List.of(_boundary),List.of(_track),p!=null && fresh ? {'latitude':p.latitude,'longitude':p.longitude,'accuracy':p.accuracy}:null))),
           const Text('Local coordinate sketch, not a basemap or navigation guidance'),
           Text('Track / मार्ग: ${_track.length} points • ${trackLength(_track).toStringAsFixed(1)} m'),
           Text('Recording diagnostics / नोंद तपासणी: $_trackReason • rejected: $_rejected'),
@@ -457,7 +457,17 @@ class _LocalMap extends CustomPainter {
  }
  line(0,boundary.length,Colors.amber,true);
  line(boundary.length,track.length,Colors.lightGreen,false);
- if(current!=null)canvas.drawCircle(point(all.length-1),5,Paint()..color=Colors.cyan);
+ if(current!=null){
+ final accuracy=current!['accuracy'];
+ if(accuracy!=null && accuracy.isFinite && accuracy>0){
+ canvas.drawCircle(point(all.length-1),accuracy*scale,Paint()..color=Colors.cyan.withAlpha(45));
+ }
+ canvas.drawCircle(point(all.length-1),5,Paint()..color=Colors.cyan);
+ }
+ final ruler= min(80.0,size.width-20);
+ canvas.drawLine(Offset(10,size.height-5),Offset(10+ruler,size.height-5),Paint()..color=Colors.white70..strokeWidth=2);
+ final label=TextPainter(text:TextSpan(text:'${(ruler/scale).toStringAsFixed(1)} m',style:const TextStyle(color:Colors.white70,fontSize:11)),textDirection:TextDirection.ltr)..layout();
+ label.paint(canvas,Offset(10,size.height-20));
  }
  @override
  bool shouldRepaint(covariant _LocalMap oldDelegate)=>true;
