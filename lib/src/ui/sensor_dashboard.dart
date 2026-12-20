@@ -330,7 +330,7 @@ class _SensorDashboardState extends State<SensorDashboard>
           Wrap(spacing:8,children:[
             OutlinedButton(onPressed:_subscription==null || _recording || _track.length>=2000 ? null : ()=>setState(()=>_recording=true),child:const Text('Record track / मार्ग नोंद')),
             OutlinedButton(onPressed:!_recording?null:()=>setState(()=>_recording=false),child:const Text('Stop recording')),
-            OutlinedButton(onPressed:_recording || _track.isEmpty?null:()=>setState(()=>_track.clear()),child:const Text('Clear track')),
+            OutlinedButton(onPressed:_recording || _track.isEmpty?null:()=>setState((){_track.clear();_rejected=0;_stationaryRejected=0;_trackReason='Track cleared';}),child:const Text('Clear track')),
             OutlinedButton(onPressed:_saving || _recording || _track.isEmpty?null:()=>_save({'source':'phone_track','points':_track}),child:const Text('Save track locally')),
           ]),
           if (boundaryError(_boundary) != null) Text('Boundary validation: ${boundaryError(_boundary)}'),
@@ -446,8 +446,12 @@ class _LocalMap extends CustomPainter {
  if(all.isEmpty || size.width<20 || size.height<20)return;
  final xs=all.map((p)=>p[0]),ys=all.map((p)=>p[1]);
  final minX=xs.reduce(min),maxX=xs.reduce(max),minY=ys.reduce(min),maxY=ys.reduce(max);
- final scale=min((size.width-20)/max(1.0,maxX-minX),(size.height-20)/max(1.0,maxY-minY));
- Offset point(int i)=>Offset(10+(all[i][0]-minX)*scale,size.height-10-(all[i][1]-minY)*scale);
+ final a=current?['accuracy'] ?? 0.0;
+ final radius=a.isFinite && a>0 ? a : 0.0;
+ final spanX=max(20.0,maxX-minX+2*radius);
+ final spanY=max(20.0,maxY-minY+2*radius);
+ final scale=min((size.width-20)/spanX,(size.height-20)/spanY);
+ Offset point(int i)=>Offset(size.width/2+(all[i][0]-(minX+maxX)/2)*scale,size.height/2-(all[i][1]-(minY+maxY)/2)*scale);
  void line(int start,int count,Color color,bool close){
  if(count==0)return;
  final path=Path()..moveTo(point(start).dx,point(start).dy);
