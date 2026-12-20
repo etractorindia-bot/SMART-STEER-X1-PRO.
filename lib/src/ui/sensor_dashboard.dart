@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'package:sensors_plus/sensors_plus.dart';
+import '../app_info.dart';
 import '../gnss/mapping_validation.dart';
 import '../gnss/field_geometry.dart';
 import '../gnss/precision_diagnostics.dart';
@@ -27,6 +29,23 @@ class _SensorDashboardState extends State<SensorDashboard>
     with WidgetsBindingObserver {
   StreamSubscription<Position>? _subscription;
   Timer? _clock;
+  StreamSubscription<AccelerometerEvent>? _phoneAccel;
+  StreamSubscription<GyroscopeEvent>? _phoneGyro;
+  String _accelText = 'OFFLINE', _gyroText = 'OFFLINE';
+  void _startImu() {
+    if (_phoneAccel != null || _phoneGyro != null) return;
+    _phoneAccel = accelerometerEventStream(samplingPeriod: const Duration(milliseconds: 250)).listen((e) {
+      if (mounted) setState(() => _accelText = '${e.x.toStringAsFixed(2)}, ${e.y.toStringAsFixed(2)}, ${e.z.toStringAsFixed(2)} m/s²');
+    }, onError: (Object e) { if (mounted) setState(() => _accelText = 'Unavailable'); });
+    _phoneGyro = gyroscopeEventStream(samplingPeriod: const Duration(milliseconds: 250)).listen((e) {
+      if (mounted) setState(() => _gyroText = '${e.x.toStringAsFixed(2)}, ${e.y.toStringAsFixed(2)}, ${e.z.toStringAsFixed(2)} rad/s');
+    }, onError: (Object e) { if (mounted) setState(() => _gyroText = 'Unavailable'); });
+  }
+  void _stopImu() {
+    unawaited(_phoneAccel?.cancel()); unawaited(_phoneGyro?.cancel());
+    _phoneAccel = null; _phoneGyro = null;
+    _accelText = 'OFFLINE'; _gyroText = 'OFFLINE';
+  }
   Position? _position;
   String _status = 'OFFLINE';
   bool _starting = false;
@@ -248,7 +267,7 @@ class _SensorDashboardState extends State<SensorDashboard>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached ||
-        state == AppLifecycleState.hidden) { _stop(); unawaited(_stopReceiver()); }
+        state == AppLifecycleState.hidden) { _stopImu(); _stop(); unawaited(_stopReceiver()); }
   }
 
   @override
@@ -256,6 +275,7 @@ class _SensorDashboardState extends State<SensorDashboard>
     WidgetsBinding.instance.removeObserver(this);
     ++_generation;
     _clock?.cancel();
+    _stopImu();
     _receiverActive = false;
     unawaited(_receiver.invokeMethod<void>('stop').catchError((Object _) {}));
     _nmea.dispose();
@@ -269,7 +289,7 @@ class _SensorDashboardState extends State<SensorDashboard>
     final fresh = p != null &&
         DateTime.now().difference(p.timestamp).abs() <= const Duration(seconds: 10);
     return Scaffold(
-      appBar: AppBar(title: const Text('V10.8 • Sensor dashboard')),
+      appBar: AppBar(title: const Text('V$appVersionShort • Sensor dashboard')),
       body: SafeArea(child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -397,7 +417,13 @@ class _SensorDashboardState extends State<SensorDashboard>
           ],
           Text(_message),
           const Divider(),
-          const ListTile(title:Text('Phone IMU'),subtitle:Text('Open hardware diagnostics for live phone sensor readings')),
+          const ListTile(title:Text('Phone IMU / फोन सेन्सर'),subtitle:Text('Read-only, not calibrated tractor IMU')),
+          OutlinedButton(onPressed: _startImu, child: const Text('Start phone IMU')),
+          OutlinedButton(onPressed: () => setState(_stopImu), child: const Text('Stop phone IMU')),
+          Text('Accelerometer XYZ: $_accelText'),
+          Text('Gyroscope XYZ: $_gyroText'),
+          Text('Firebase configuration: ${cloud.enabled ? "Configured" : "Not configured"}'),
+          Text('Cloud session: ${cloud.signedIn ? "Signed in" : "Signed out"}'),
           for (final name in ['External tractor IMU', 'Steering angle', 'ECU'])
             ListTile(title: Text(name), subtitle: const Text('OFFLINE — interface not integrated')),
           const Text('Phone location is not RTK guidance. Records are saved locally only when you tap Save. Cloud upload requires sign-in and explicit queue and sync actions.'),
