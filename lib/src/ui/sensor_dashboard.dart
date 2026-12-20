@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../gnss/field_geometry.dart';
 import '../gnss/precision_diagnostics.dart';
 import 'package:file_picker/file_picker.dart';
 import 'dart:typed_data';
@@ -30,6 +31,22 @@ class _SensorDashboardState extends State<SensorDashboard>
   bool _starting = false;
   DateTime? _requestedAt;
   final _boundary = <Map<String, double>>[];
+  final _track = <GeoPoint>[];
+  bool _recording = false;
+  Future<void> _openField() async {
+    try {
+      final rows=await _store.list('fields');
+      if(!mounted)return;
+      final selected=await showDialog<String>(context:context,builder:(ctx)=>SimpleDialog(title:const Text('Saved fields / जतन केलेली शेते'),children:[
+        for(final row in rows) SimpleDialogOption(onPressed:()=>Navigator.pop(ctx,row['payload'] as String),child:Text('Field ${row['id']} • ${row['created_at']}')),
+      ]));
+      if(selected==null || !mounted)return;
+      final data=jsonDecode(selected) as Map;
+      final points=(data['points'] as List).map((v)=>Map<String,double>.from((v as Map).map((k,x)=>MapEntry(k.toString(),(x as num).toDouble())))).toList();
+      if(points.length<3 || points.length>500 || !points.every(validPoint))throw StateError('Invalid boundary');
+      setState((){_boundary..clear()..addAll(points);_message='Field reopened';});
+    }catch(_){if(mounted)setState(()=>_message='Field unavailable');}
+  }
   int _generation = 0;
   final _nmea = TextEditingController();
   final _store = OfflineStore();
@@ -188,7 +205,14 @@ class _SensorDashboardState extends State<SensorDashboard>
           accuracy: LocationAccuracy.high, distanceFilter: 0),
       ).listen((position) {
         if (!mounted || generation != _generation) return;
-        setState(() { _position = position; _status = 'PHONE GPS'; });
+        setState(() {
+          _position = position; _status = 'PHONE GPS';
+          final point=<String,double>{'latitude':position.latitude,'longitude':position.longitude,'accuracy':position.accuracy};
+          if(_recording && _track.length<2000 && position.accuracy>=0 && position.accuracy<=10 && validPoint(point) && DateTime.now().difference(position.timestamp).abs()<=const Duration(seconds:10)){
+            if(_track.isEmpty || trackLength([_track.last,point])>=2) _track.add(point);
+          }
+          if(_track.length>=2000)_recording=false;
+        });
       }, onError: (Object error) {
         if (mounted && generation == _generation) _stop('GPS ERROR');
       }, onDone: () {
@@ -210,7 +234,7 @@ class _SensorDashboardState extends State<SensorDashboard>
     unawaited(_subscription?.cancel());
     _subscription = null;
     if (mounted) setState(() {
-      _position = null; _starting = false; _status = status;
+      _recording = false; _position = null; _starting = false; _status = status;
     });
   }
 
@@ -239,7 +263,7 @@ class _SensorDashboardState extends State<SensorDashboard>
     final fresh = p != null &&
         DateTime.now().difference(p.timestamp).abs() <= const Duration(seconds: 10);
     return Scaffold(
-      appBar: AppBar(title: const Text('V10.7 • Sensor dashboard')),
+      appBar: AppBar(title: const Text('V10.8 • Sensor dashboard')),
       body: SafeArea(child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -269,10 +293,22 @@ class _SensorDashboardState extends State<SensorDashboard>
               'source':'phone', 'latitude':p.latitude, 'longitude':p.longitude,
               'accuracy':p.accuracy, 'fixTime':p.timestamp.toIso8601String(),
             }), child: const Text('Save current GPS fix locally')),
+          if(p!=null && fresh) Text('Accuracy quality / अचूकता: ${accuracyLabel(p.accuracy)}'),
+          SizedBox(height:200,width:double.infinity,child:CustomPaint(painter:_LocalMap(List.of(_boundary),List.of(_track),p!=null && fresh ? {'latitude':p.latitude,'longitude':p.longitude}:null))),
+          const Text('Local coordinate sketch, not a basemap or navigation guidance'),
+          Text('Track / मार्ग: ${_track.length} points • ${trackLength(_track).toStringAsFixed(1)} m'),
+          Wrap(spacing:8,children:[
+            OutlinedButton(onPressed:_subscription==null || _recording || _track.length>=2000 ? null : ()=>setState(()=>_recording=true),child:const Text('Record track / मार्ग नोंद')),
+            OutlinedButton(onPressed:!_recording?null:()=>setState(()=>_recording=false),child:const Text('Stop recording')),
+            OutlinedButton(onPressed:_recording || _track.isEmpty?null:()=>setState(()=>_track.clear()),child:const Text('Clear track')),
+            OutlinedButton(onPressed:_saving || _recording || _track.isEmpty?null:()=>_save({'source':'phone_track','points':_track}),child:const Text('Save track locally')),
+          ]),
+          Text('Estimated polygon area / क्षेत्र: ${polygonArea(_boundary).toStringAsFixed(1)} m² (simple polygon only)'),
+          OutlinedButton(onPressed:_saving?null:_openField,child:const Text('Open saved field / शेत उघडा')),
           const Divider(),
           Text('Boundary points / शेत सीमा: ${_boundary.length} (diagnostic only)'),
           Wrap(spacing:8,children:[
-            OutlinedButton(onPressed: p == null || !fresh || p.accuracy > 10 || _boundary.length >= 500 ? null : () => setState(()=>_boundary.add({'latitude':p.latitude,'longitude':p.longitude,'accuracy':p.accuracy})),child:const Text('Add boundary point / बिंदू जोडा')),
+            OutlinedButton(onPressed: p == null || !fresh || !p.accuracy.isFinite || p.accuracy < 0 || p.accuracy > 10 || _boundary.length >= 500 ? null : () => setState(()=>_boundary.add({'latitude':p.latitude,'longitude':p.longitude,'accuracy':p.accuracy})),child:const Text('Add boundary point / बिंदू जोडा')),
             OutlinedButton(onPressed: _boundary.isEmpty ? null : ()=>setState(()=>_boundary.removeLast()),child:const Text('Undo / मागे')),
             OutlinedButton(onPressed: _boundary.length < 3 || _saving ? null : () async {
               setState(()=>_saving=true);
@@ -353,11 +389,39 @@ class _SensorDashboardState extends State<SensorDashboard>
           ],
           Text(_message),
           const Divider(),
-          for (final name in ['IMU', 'Steering angle', 'ECU'])
+          const ListTile(title:Text('Phone IMU'),subtitle:Text('Open hardware diagnostics for live phone sensor readings')),
+          for (final name in ['External tractor IMU', 'Steering angle', 'ECU'])
             ListTile(title: Text(name), subtitle: const Text('OFFLINE — interface not integrated')),
           const Text('Phone location is not RTK guidance. Records are saved locally only when you tap Save. Cloud upload requires sign-in and explicit queue and sync actions.'),
         ],
       )),
     );
   }
+}
+
+class _LocalMap extends CustomPainter {
+ final List<GeoPoint> boundary,track;
+ final GeoPoint? current;
+ _LocalMap(this.boundary,this.track,this.current);
+ @override
+ void paint(Canvas canvas,Size size){
+ final all=localPoints([...boundary,...track,if(current!=null)current!]);
+ if(all.isEmpty || size.width<20 || size.height<20)return;
+ final xs=all.map((p)=>p[0]),ys=all.map((p)=>p[1]);
+ final minX=xs.reduce(min),maxX=xs.reduce(max),minY=ys.reduce(min),maxY=ys.reduce(max);
+ final scale=min((size.width-20)/max(1.0,maxX-minX),(size.height-20)/max(1.0,maxY-minY));
+ Offset point(int i)=>Offset(10+(all[i][0]-minX)*scale,size.height-10-(all[i][1]-minY)*scale);
+ void line(int start,int count,Color color,bool close){
+ if(count==0)return;
+ final path=Path()..moveTo(point(start).dx,point(start).dy);
+ for(int i=start+1;i<start+count;i++){path.lineTo(point(i).dx,point(i).dy);}
+ if(close && count>=3)path.close();
+ canvas.drawPath(path,Paint()..color=color..style=PaintingStyle.stroke..strokeWidth=2);
+ }
+ line(0,boundary.length,Colors.amber,true);
+ line(boundary.length,track.length,Colors.lightGreen,false);
+ if(current!=null)canvas.drawCircle(point(all.length-1),5,Paint()..color=Colors.cyan);
+ }
+ @override
+ bool shouldRepaint(covariant _LocalMap oldDelegate)=>true;
 }
