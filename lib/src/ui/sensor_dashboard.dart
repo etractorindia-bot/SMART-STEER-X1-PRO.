@@ -1,3 +1,4 @@
+import '../field_validation.dart';
 import 'dart:async';
 import 'package:sensors_plus/sensors_plus.dart';
 import '../app_info.dart';
@@ -35,10 +36,10 @@ class _SensorDashboardState extends State<SensorDashboard>
   void _startImu() {
     if (_phoneAccel != null || _phoneGyro != null) return;
     _phoneAccel = accelerometerEventStream(samplingPeriod: const Duration(milliseconds: 250)).listen((e) {
-      if (mounted) setState(() => _accelText = '${e.x.toStringAsFixed(2)}, ${e.y.toStringAsFixed(2)}, ${e.z.toStringAsFixed(2)} m/s²');
+      if (mounted) setState(() => _accelText = !e.x.isFinite || !e.y.isFinite || !e.z.isFinite ? 'Invalid sample' : '${e.x.toStringAsFixed(2)}, ${e.y.toStringAsFixed(2)}, ${e.z.toStringAsFixed(2)} m/s²');
     }, onError: (Object e) { if (mounted) setState(() => _accelText = 'Unavailable'); });
     _phoneGyro = gyroscopeEventStream(samplingPeriod: const Duration(milliseconds: 250)).listen((e) {
-      if (mounted) setState(() => _gyroText = '${e.x.toStringAsFixed(2)}, ${e.y.toStringAsFixed(2)}, ${e.z.toStringAsFixed(2)} rad/s');
+      if (mounted) setState(() => _gyroText = !e.x.isFinite || !e.y.isFinite || !e.z.isFinite ? 'Invalid sample' : '${e.x.toStringAsFixed(2)}, ${e.y.toStringAsFixed(2)}, ${e.z.toStringAsFixed(2)} rad/s');
     }, onError: (Object e) { if (mounted) setState(() => _gyroText = 'Unavailable'); });
   }
   void _stopImu() {
@@ -289,7 +290,9 @@ class _SensorDashboardState extends State<SensorDashboard>
   Widget build(BuildContext context) {
     final p = _position;
     final fresh = p != null &&
-        DateTime.now().difference(p.timestamp).abs() <= const Duration(seconds: 10);
+        FieldValidation.freshTelemetry(DateTime.now().difference(p.timestamp), limit: const Duration(seconds: 10)) &&
+        FieldValidation.validPosition(p.latitude, p.longitude) &&
+        FieldValidation.acceptableAccuracy(p.accuracy, limit: 1000);
     return Scaffold(
       appBar: AppBar(title: const Text('V$appVersionShort • Sensor dashboard')),
       body: SafeArea(child: ListView(
@@ -321,6 +324,7 @@ class _SensorDashboardState extends State<SensorDashboard>
               'source':'phone', 'latitude':p.latitude, 'longitude':p.longitude,
               'accuracy':p.accuracy, 'fixTime':p.timestamp.toIso8601String(),
             }), child: const Text('Save current GPS fix locally')),
+          if (p != null && fresh) Text(FieldValidation.acceptableAccuracy(p.accuracy) ? 'Diagnostic accuracy threshold met (2 m)' : 'Diagnostic accuracy threshold not met (2 m)'),
           if(p!=null && fresh) Text('Accuracy quality / अचूकता: ${accuracyLabel(p.accuracy)}'),
           SizedBox(height:200,width:double.infinity,child:CustomPaint(painter:_LocalMap(List.of(_boundary),List.of(_track),p!=null && fresh ? {'latitude':p.latitude,'longitude':p.longitude,'accuracy':p.accuracy}:null))),
           const Text('Local coordinate sketch, not a basemap or navigation guidance'),
@@ -367,7 +371,7 @@ class _SensorDashboardState extends State<SensorDashboard>
           ]),
           Text('Accepted: ${_stream.accepted} / Rejected: ${_stream.rejected}'),
           if (_stream.receivedAt != null) ...[
-            Text(DateTime.now().difference(_stream.receivedAt!) > const Duration(seconds: 10)
+            Text(!FieldValidation.freshTelemetry(DateTime.now().difference(_stream.receivedAt!), limit: const Duration(seconds: 10))
               ? 'STALE RECEIVER DATA' : 'Recent receiver sentence (not validated RTK fix)'),
             for (final e in _stream.latest!.entries) Text('${e.key}: ${e.value}'),
             OutlinedButton(onPressed: _saving ? null : () => _save({
