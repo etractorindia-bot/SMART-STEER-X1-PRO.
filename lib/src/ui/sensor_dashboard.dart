@@ -36,10 +36,10 @@ class _SensorDashboardState extends State<SensorDashboard>
   void _startImu() {
     if (_phoneAccel != null || _phoneGyro != null) return;
     _phoneAccel = accelerometerEventStream(samplingPeriod: const Duration(milliseconds: 250)).listen((e) {
-      if (mounted) setState(() => _accelText = !e.x.isFinite || !e.y.isFinite || !e.z.isFinite ? 'Invalid sample' : '${e.x.toStringAsFixed(2)}, ${e.y.toStringAsFixed(2)}, ${e.z.toStringAsFixed(2)} m/s²');
+      if (mounted) setState(() => _accelText = !FieldValidation.validVector(e.x, e.y, e.z) ? 'Invalid sample' : '${e.x.toStringAsFixed(2)}, ${e.y.toStringAsFixed(2)}, ${e.z.toStringAsFixed(2)} m/s²');
     }, onError: (Object e) { if (mounted) setState(() => _accelText = 'Unavailable'); });
     _phoneGyro = gyroscopeEventStream(samplingPeriod: const Duration(milliseconds: 250)).listen((e) {
-      if (mounted) setState(() => _gyroText = !e.x.isFinite || !e.y.isFinite || !e.z.isFinite ? 'Invalid sample' : '${e.x.toStringAsFixed(2)}, ${e.y.toStringAsFixed(2)}, ${e.z.toStringAsFixed(2)} rad/s');
+      if (mounted) setState(() => _gyroText = !FieldValidation.validVector(e.x, e.y, e.z) ? 'Invalid sample' : '${e.x.toStringAsFixed(2)}, ${e.y.toStringAsFixed(2)}, ${e.z.toStringAsFixed(2)} rad/s');
     }, onError: (Object e) { if (mounted) setState(() => _gyroText = 'Unavailable'); });
   }
   void _stopImu() {
@@ -81,6 +81,8 @@ class _SensorDashboardState extends State<SensorDashboard>
   NmeaStream _stream = NmeaStream();
   String _receiverStatus = 'OFFLINE';
   bool _polling = false;
+  String _language = 'en';
+  String _label(String en, String hi, String mr) => _language == 'hi' ? hi : _language == 'mr' ? mr : en;
   bool _receiverActive = false;
 
   Future<void> _chooseReceiver() async {
@@ -114,7 +116,12 @@ class _SensorDashboardState extends State<SensorDashboard>
       if (!mounted || !_receiverActive || result == null) return;
       setState(() {
         _receiverStatus = result['status'].toString();
-        _stream.add((result['bytes'] as List).cast<int>());
+        final bytes = (result['bytes'] as List).cast<int>();
+        if (FieldValidation.validReceiverBytes(bytes)) {
+          _stream.add(bytes);
+        } else {
+          _receiverStatus = 'Invalid receiver packet';
+        }
       });
     } catch (_) {
       if (mounted) setState(() => _receiverStatus = 'Receiver error');
@@ -148,11 +155,11 @@ class _SensorDashboardState extends State<SensorDashboard>
     try {
       final rows = await _store.pending(uid);
       for (final row in rows) {
-        if (cloud.session?.uid != uid) throw StateError('Account changed');
+        if (!FieldValidation.canSync(uid, cloud.session?.uid, cloud.enabled)) throw StateError('Account changed');
         final id = row['record_id'] as String;
         await cloud.uploadOfflineRecord(uid, id, row['payload'] as String,
           row['created_at'] as String).timeout(const Duration(seconds: 30));
-        if (cloud.session?.uid != uid) throw StateError('Account changed during upload');
+        if (!FieldValidation.canSync(uid, cloud.session?.uid, cloud.enabled)) throw StateError('Account changed during upload');
         await _store.acknowledge(id, uid);
       }
       if (mounted) setState(() => _message = 'Uploaded ${rows.length} queued records');
@@ -294,18 +301,18 @@ class _SensorDashboardState extends State<SensorDashboard>
         FieldValidation.validPosition(p.latitude, p.longitude) &&
         FieldValidation.acceptableAccuracy(p.accuracy, limit: 1000);
     return Scaffold(
-      appBar: AppBar(title: const Text('V$appVersionShort • Sensor dashboard')),
+      appBar: AppBar(title: Text('V$appVersionShort • ${_label("Sensor dashboard", "सेंसर डैशबोर्ड", "सेन्सर डॅशबोर्ड")}'), actions: [PopupMenuButton<String>(onSelected: (v) => setState(() => _language = v), itemBuilder: (_) => const [PopupMenuItem(value: 'en', child: Text('English')), PopupMenuItem(value: 'hi', child: Text('हिंदी')), PopupMenuItem(value: 'mr', child: Text('मराठी'))])]),
       body: SafeArea(child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          const Text('READ ONLY — STEERING OUTPUT DISABLED',
-            style: TextStyle(color: Colors.amber, fontWeight: FontWeight.bold)),
+          Text(_label('READ ONLY — STEERING OUTPUT DISABLED', 'केवल निरीक्षण — स्टीयरिंग बंद', 'फक्त निरीक्षण — स्टीयरिंग बंद'),
+            style: const TextStyle(color: Colors.amber, fontWeight: FontWeight.bold)),
           ListTile(title: const Text('Phone GPS'),
             subtitle: Text(p != null && !fresh ? 'STALE FIX' : _status)),
           Wrap(spacing: 12, children: [
             FilledButton(onPressed: _starting || _subscription != null ? null : _start,
-              child: const Text('Start GPS')),
-            OutlinedButton(onPressed: () => _stop(), child: const Text('Stop GPS')),
+              child: Text(_label('Start GPS', 'जीपीएस शुरू करें', 'जीपीएस सुरू करा'))),
+            OutlinedButton(onPressed: () => _stop(), child: Text(_label('Stop GPS', 'जीपीएस बंद करें', 'जीपीएस बंद करा'))),
           ]),
           if (_requestedAt != null && _subscription != null && p == null)
             Text('GPS acquisition / GPS सिग्नल प्रतीक्षा: ${DateTime.now().difference(_requestedAt!).inSeconds} s'),
@@ -420,7 +427,7 @@ class _SensorDashboardState extends State<SensorDashboard>
             OutlinedButton(onPressed: _saving || _decoded == null ? null : () => _queueSample(),
               child: const Text('Queue decoded sample for cloud')),
             OutlinedButton(onPressed: _saving ? null : _sync,
-              child: const Text('Sync my queued samples')),
+              child: Text(_label('Sync my queued samples', 'रिकॉर्ड सिंक करें', 'नोंदी सिंक करा'))),
           ],
           Text(_message),
           const Divider(),
