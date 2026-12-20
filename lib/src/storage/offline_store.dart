@@ -43,6 +43,16 @@ class OfflineStore {
     final db = await open();
     return db.query(table, orderBy:'id DESC', limit:100);
   }
+  Future<int> updateField(int id, String payload) async {
+    if (id <= 0 || payload.isEmpty) throw ArgumentError('Invalid field');
+    final db = await open();
+    return db.update('fields', {'payload': payload}, where: 'id = ?', whereArgs: [id]);
+  }
+  Future<int> deleteField(int id) async {
+    if (id <= 0) throw ArgumentError('Invalid field ID');
+    final db = await open();
+    return db.delete('fields', where: 'id = ?', whereArgs: [id]);
+  }
   void _validate(String table) {
     if (!['fields','missions','gps_logs'].contains(table)) {
       throw ArgumentError('Unknown record type');
