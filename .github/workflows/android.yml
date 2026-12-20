@@ -36,7 +36,11 @@ jobs:
 
       - name: Generate Android project
         run: |
-          flutter create --platforms=android --org in.robotrac --project-name steer .
+          flutter create --platforms=android --org com.robotrac --project-name steer .
+          # Separate Java namespace from the installed application identity.
+          sed -i 's/applicationId = "com.robotrac.steer"/applicationId = "in.robotrac.steer"/' android/app/build.gradle.kts
+          grep -F 'namespace = "com.robotrac.steer"' android/app/build.gradle.kts
+          grep -F 'applicationId = "in.robotrac.steer"' android/app/build.gradle.kts
           git checkout -- lib pubspec.yaml analysis_options.yaml
           rm -f test/widget_test.dart
           sed -i 's/ndkVersion = flutter.ndkVersion/ndkVersion = "27.0.12077973"/' android/app/build.gradle.kts
@@ -48,7 +52,8 @@ jobs:
           sed -i 's/android:label="steer"/android:label="RT Smart Steer X1 PRO"/' android/app/src/main/AndroidManifest.xml
           ACT=$(find android/app/src/main -name 'MainActivity.kt' | head -n1)
           echo "MainActivity: $ACT"
-          cp ci/MainActivity.kt "$ACT"
+          sed 's/^package `in`\.robotrac\.steer$/package com.robotrac.steer/' ci/MainActivity.kt > "$ACT"
+          grep -F "package com.robotrac.steer" "$ACT"
           # Cloud sync needs network access in release builds.
           MANIFEST=android/app/src/main/AndroidManifest.xml
           grep -q 'android.permission.INTERNET' $MANIFEST || \
