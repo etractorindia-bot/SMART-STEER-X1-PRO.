@@ -55,6 +55,7 @@ class _SensorDashboardState extends State<SensorDashboard>
   bool _recording = false;
   String _trackReason = 'Waiting for recording';
   int _rejected = 0;
+  int _stationaryRejected = 0;
   Future<void> _openField() async {
     try {
       final rows=await _store.list('fields');
@@ -233,6 +234,7 @@ class _SensorDashboardState extends State<SensorDashboard>
           if (_recording && _track.length < 2000) {
             final reason = gpsRejection(point, position.accuracy, DateTime.now().difference(position.timestamp));
             if (reason != null) { _trackReason = reason; _rejected++; }
+            else if (_track.isNotEmpty && position.speed.isFinite && position.speed >= 0 && position.speed < 0.2) { _trackReason = 'Stationary speed — possible GPS drift'; _rejected++; _stationaryRejected++; }
             else if (_track.isNotEmpty && trackLength([_track.last,point]) < 2) { _trackReason = 'Movement below 2 m'; _rejected++; }
             else { _track.add(point); _trackReason = 'Point accepted'; }
           }
@@ -324,6 +326,7 @@ class _SensorDashboardState extends State<SensorDashboard>
           const Text('Local coordinate sketch, not a basemap or navigation guidance'),
           Text('Track / मार्ग: ${_track.length} points • ${trackLength(_track).toStringAsFixed(1)} m'),
           Text('Recording diagnostics / नोंद तपासणी: $_trackReason • rejected: $_rejected'),
+          Text('Stationary drift rejections: $_stationaryRejected'),
           Wrap(spacing:8,children:[
             OutlinedButton(onPressed:_subscription==null || _recording || _track.length>=2000 ? null : ()=>setState(()=>_recording=true),child:const Text('Record track / मार्ग नोंद')),
             OutlinedButton(onPressed:!_recording?null:()=>setState(()=>_recording=false),child:const Text('Stop recording')),
