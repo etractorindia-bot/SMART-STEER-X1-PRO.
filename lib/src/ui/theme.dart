@@ -20,7 +20,7 @@ ThemeData buildTheme() {
     brightness: Brightness.dark,
   ).copyWith(
     primary: RtColors.blue,
-    secondary: const Color(0xFFBFC8C5),
+    secondary: const Color(0xFFFFC857),
     surface: RtColors.panel,
     error: const Color(0xFFFF6B6B),
   );
@@ -35,17 +35,17 @@ ThemeData buildTheme() {
       backgroundColor: Color(0xFF151D19),
       foregroundColor: Colors.white,
       elevation: 0,
-      toolbarHeight: 52,
+      toolbarHeight: 56,
     ),
     inputDecorationTheme: const InputDecorationTheme(
       border: OutlineInputBorder(),
       isDense: true,
     ),
     filledButtonTheme: FilledButtonThemeData(
-      style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
+      style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
-      style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
+      style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
     ),
   );
 }
