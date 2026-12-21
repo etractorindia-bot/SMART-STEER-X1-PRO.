@@ -70,7 +70,7 @@ jobs:
         run: |
           set -o pipefail
           flutter test --reporter expanded --exclude-tags screenshots,demo | tee /tmp/flutter-tests.log
-          python3 -c 'import re; s=open("/tmp/flutter-tests.log").read(); m=re.findall(r"\+(\d+).*All tests passed",s); assert m and int(m[-1]) >= 250, "250 passing tests required"'
+          python3 -c 'import re; s=open("/tmp/flutter-tests.log").read(); m=re.findall(r"\+(\d+).*All tests passed",s); assert m and int(m[-1]) >= 300, "300 passing tests required"'
 
       - name: Build APKs
         env:
