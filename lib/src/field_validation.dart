@@ -16,5 +16,12 @@ class FieldValidation {
       bytes.length <= 65536 && bytes.every((b) => b >= 0 && b <= 255);
   static bool canSync(String? expected, String? current, bool enabled) =>
       enabled && expected != null && expected.isNotEmpty && expected == current;
+  /// Reject stale or inaccurate fixes for diagnostic display only.
+  static bool usableFix(double lat, double lon, double accuracy, Duration age) =>
+      validPosition(lat, lon) && acceptableAccuracy(accuracy) && freshTelemetry(age);
+  /// Reject nonfinite or out-of-range sensor readings.
+  static bool boundedVector(double x, double y, double z, double limit) =>
+      validVector(x, y, z) && limit.isFinite && limit > 0 &&
+      x.abs() <= limit && y.abs() <= limit && z.abs() <= limit;
   static bool get physicalSteeringEnabled => false;
 }
