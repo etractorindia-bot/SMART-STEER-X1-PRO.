@@ -28,9 +28,9 @@ export interface SiteText {
 const en: SiteText = {
   nav: { features: 'Features', how: 'How it works', specs: 'Specifications', faq: 'FAQ', contact: 'Contact', login: 'Login', demo: 'Book a demo' },
   hero: {
-    eyebrow: 'Automatic tractor guidance system',
+    eyebrow: 'Field planning and simulation',
     l1: 'Straight lines.', l2: 'Every pass.', l3: 'Every acre.',
-    lead: 'RT Smart Steer X1 PRO plans your field into perfectly spaced AB lines with headland turns, guides each pass and reports worked acres — built by ROBOTRAC for Indian farms.',
+    lead: 'RT Smart Steer X1 PRO plans your field into perfectly spaced AB lines with headland turns, simulates each pass and reports the planned acres and time — built by ROBOTRAC for Indian farms.',
     demo: 'Book a field demo', dealer: 'Become a dealer',
     pills: ['Works with any implement width', 'Acres & hectares', 'Android tablet', 'Live fleet dashboard'],
   },
@@ -94,9 +94,9 @@ const en: SiteText = {
 const hi: SiteText = {
   nav: { features: 'विशेषताएँ', how: 'कैसे काम करता है', specs: 'विवरण', faq: 'सवाल', contact: 'संपर्क', login: 'लॉगिन', demo: 'डेमो बुक करें' },
   hero: {
-    eyebrow: 'ऑटोमैटिक ट्रैक्टर गाइडेंस सिस्टम',
+    eyebrow: 'खेत की प्लानिंग और सिमुलेशन',
     l1: 'सीधी लाइनें।', l2: 'हर पास।', l3: 'हर एकड़।',
-    lead: 'RT Smart Steer X1 PRO आपके खेत को बराबर दूरी वाली AB लाइनों और हेडलैंड मोड़ों में बाँटता है, हर पास में मार्गदर्शन करता है और जुताई किए गए एकड़ की रिपोर्ट देता है — ROBOTRAC द्वारा भारतीय खेतों के लिए।',
+    lead: 'RT Smart Steer X1 PRO आपके खेत को बराबर दूरी वाली AB लाइनों और हेडलैंड मोड़ों में बाँटता है, हर पास का सिमुलेशन दिखाता है और एकड़ व समय की रिपोर्ट देता है — ROBOTRAC द्वारा भारतीय खेतों के लिए।',
     demo: 'खेत पर डेमो बुक करें', dealer: 'डीलर बनें',
     pills: ['हर चौड़ाई के औज़ार के साथ', 'एकड़ और हेक्टेयर', 'एंड्रॉइड टैबलेट', 'लाइव फ़्लीट डैशबोर्ड'],
   },
@@ -160,9 +160,9 @@ const hi: SiteText = {
 const mr: SiteText = {
   nav: { features: 'वैशिष्ट्ये', how: 'कसे काम करते', specs: 'तपशील', faq: 'प्रश्न', contact: 'संपर्क', login: 'लॉगिन', demo: 'डेमो बुक करा' },
   hero: {
-    eyebrow: 'स्वयंचलित ट्रॅक्टर मार्गदर्शन प्रणाली',
+    eyebrow: 'शेताचे नियोजन आणि सिम्युलेशन',
     l1: 'सरळ ओळी.', l2: 'प्रत्येक पास.', l3: 'प्रत्येक एकर.',
-    lead: 'RT Smart Steer X1 PRO तुमच्या शेताची समान अंतरावरील AB ओळी आणि हेडलँड वळणांमध्ये आखणी करते, प्रत्येक पासमध्ये मार्गदर्शन करते आणि झालेल्या एकरांचा अहवाल देते — ROBOTRAC कडून भारतीय शेतीसाठी.',
+    lead: 'RT Smart Steer X1 PRO तुमच्या शेताची समान अंतरावरील AB ओळी आणि हेडलँड वळणांमध्ये आखणी करते, प्रत्येक पासचे सिम्युलेशन दाखवते आणि एकर व वेळेचा अहवाल देते — ROBOTRAC कडून भारतीय शेतीसाठी.',
     demo: 'शेतावर डेमो बुक करा', dealer: 'डीलर व्हा',
     pills: ['कोणत्याही रुंदीच्या अवजारासोबत', 'एकर आणि हेक्टर', 'अँड्रॉइड टॅबलेट', 'लाइव्ह फ्लीट डॅशबोर्ड'],
   },
