@@ -97,6 +97,9 @@ jobs:
           for PERM in ACCESS_COARSE_LOCATION ACCESS_FINE_LOCATION; do
             grep -q "android.permission.$PERM" "$MANIFEST" || sed -i "s#<application#<uses-permission android:name=\"android.permission.$PERM\"/>\n    <application#" "$MANIFEST"
           done
+          # Android 16 ignores the landscape lock on tablets unless the app opts out.
+          sed -i '0,/<activity/s##<property android:name="android.window.PROPERTY_COMPAT_ALLOW_RESTRICTED_RESIZABILITY" android:value="true"/>\n        <activity#' "$MANIFEST"
+          grep -F 'PROPERTY_COMPAT_ALLOW_RESTRICTED_RESIZABILITY' "$MANIFEST"
 
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
@@ -151,6 +154,8 @@ jobs:
           "$TOOLS/aapt" dump badging "$APK" > /tmp/badging.txt
           grep -F "package: name='in.robotrac.steer'" /tmp/badging.txt
           grep -F "targetSdkVersion:'36'" /tmp/badging.txt
+          "$TOOLS/aapt" dump xmltree "$APK" AndroidManifest.xml > /tmp/manifest.txt
+          grep -F 'PROPERTY_COMPAT_ALLOW_RESTRICTED_RESIZABILITY' /tmp/manifest.txt
 
           sha() { grep -m1 'SHA256:' | awk '{print $2}' | tr -d ':' | tr 'A-F' 'a-f'; }
           DEV=$(keytool -list -v -keystore ci/debug.keystore -storepass android | sha)
