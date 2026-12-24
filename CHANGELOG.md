@@ -1,5 +1,11 @@
 # Changelog
 
+## 10.16.0 (build 32)
+* Release builds are signed with a private key from GitHub secrets, and stop if
+  the key or the Firebase settings are missing.
+* Targets Android 16 (API 36), as Google Play requires.
+* Dependency versions are locked in `pubspec.lock`.
+
 ## 8.3.0 (build 13)
 * New vector logo: launcher icons (adaptive, round, themed monochrome), in-app logo and splash.
 * Website favicon, touch icon and link-preview image.

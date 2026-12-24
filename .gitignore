@@ -5,3 +5,11 @@ build/
 .flutter-plugins-dependencies
 .idea/
 *.iml
+
+# Signing keys and secrets must never be committed (ci/debug.keystore is the public development key).
+*.jks
+*.keystore
+!ci/debug.keystore
+key.properties
+*service-account*.json
+*firebase-adminsdk*.json

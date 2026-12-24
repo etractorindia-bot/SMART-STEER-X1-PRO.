@@ -409,7 +409,7 @@ class _TerminalScreenState extends State<TerminalScreen>
             '(omega) turns based on the minimum turning radius.\n'
             '• Simulates travel at the set speed; turns run at 60 % speed.\n\n'
             'SIMULATION ONLY. Phone GPS is read-only; external RTK is not integrated. '
-            'does not send steering commands and must not be used to '
+            'This app does not send steering commands and must not be used to '
             'control a vehicle.',
           ),
         ),

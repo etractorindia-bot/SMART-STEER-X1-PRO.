@@ -2,6 +2,11 @@ name: Android APK
 
 on:
   workflow_dispatch:
+    inputs:
+      release:
+        description: 'Customer release: private signing key and cloud sync required'
+        type: boolean
+        default: false
   push:
     paths-ignore:
       - 'web/**'
@@ -12,7 +17,7 @@ on:
 
 # Cancel superseded builds of the same source branch.
 concurrency:
-  group: android-apk-${{ github.ref }}
+  group: android-apk-${{ github.ref }}-${{ inputs.release == true && 'release' || 'dev' }}
   cancel-in-progress: true
 
 permissions:
@@ -21,8 +26,32 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      RELEASE: ${{ inputs.release == true }}
     steps:
       - uses: actions/checkout@v4
+
+      - name: Check release settings
+        if: env.RELEASE == 'true'
+        env:
+          FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
+          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          # Report every problem at once, before the slow build starts.
+          FAILED=0
+          for NAME in FIREBASE_API_KEY FIREBASE_PROJECT_ID ANDROID_KEYSTORE_BASE64 \
+                      ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!NAME}" ]; then echo "::error::GitHub secret $NAME is missing (see SETUP.md)"; FAILED=1; fi
+          done
+          VER=$(grep '^version:' pubspec.yaml | awk '{print $2}' | cut -d+ -f1)
+          case "$VER" in *-*) echo "::error::Version $VER is a development version"; FAILED=1;; esac
+          grep -qF "appVersion = '$VER'" lib/src/app_info.dart || {
+            echo "::error::lib/src/app_info.dart does not match pubspec version $VER"; FAILED=1; }
+          exit $FAILED
 
       - uses: actions/setup-java@v4
         with:
@@ -45,6 +74,11 @@ jobs:
           rm -f test/widget_test.dart
           sed -i 's/ndkVersion = flutter.ndkVersion/ndkVersion = "27.0.12077973"/' android/app/build.gradle.kts
           grep -F 'ndkVersion = "27.0.12077973"' android/app/build.gradle.kts
+          # Google Play needs Android 16 (API 36) since 31 August 2026.
+          sed -i -e 's/compileSdk = flutter.compileSdkVersion/compileSdk = 36/' \
+                 -e 's/targetSdk = flutter.targetSdkVersion/targetSdk = 36/' android/app/build.gradle.kts
+          grep -F 'compileSdk = 36' android/app/build.gradle.kts
+          grep -F 'targetSdk = 36' android/app/build.gradle.kts
 
       - name: Apply ROBOTRAC branding and keep-screen-on activity
         run: |
@@ -72,50 +106,81 @@ jobs:
           flutter test --reporter expanded --exclude-tags screenshots,demo | tee /tmp/flutter-tests.log
           python3 -c 'import re; s=open("/tmp/flutter-tests.log").read(); m=re.findall(r"\+(\d+).*All tests passed",s); assert m and int(m[-1]) >= 400, "400 passing tests required"'
 
-      - name: Build APKs
+      - name: Set up signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ env.RELEASE == 'true' && secrets.ANDROID_KEYSTORE_BASE64 || '' }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ env.RELEASE == 'true' && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
+          ANDROID_KEY_ALIAS: ${{ env.RELEASE == 'true' && secrets.ANDROID_KEY_ALIAS || '' }}
+          ANDROID_KEY_PASSWORD: ${{ env.RELEASE == 'true' && secrets.ANDROID_KEY_PASSWORD || '' }}
+        run: |
+          if [ "$RELEASE" = true ]; then
+            export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/upload.jks"
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode --ignore-garbage > "$ANDROID_KEYSTORE_PATH"
+            keytool -list -keystore "$ANDROID_KEYSTORE_PATH" -storepass:env ANDROID_KEYSTORE_PASSWORD \
+              -alias "$ANDROID_KEY_ALIAS" > /dev/null || { echo "::error::Keystore, password or alias is wrong"; exit 1; }
+            python3 ci/apply_signing.py --release
+          else
+            # Same key on every development build, so updates install over the old app.
+            python3 ci/apply_signing.py
+          fi
+
+      - name: Build APK and AAB
         env:
           FB_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
           FB_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/upload.jks
+          ANDROID_KEYSTORE_PASSWORD: ${{ env.RELEASE == 'true' && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
+          ANDROID_KEY_ALIAS: ${{ env.RELEASE == 'true' && secrets.ANDROID_KEY_ALIAS || '' }}
+          ANDROID_KEY_PASSWORD: ${{ env.RELEASE == 'true' && secrets.ANDROID_KEY_PASSWORD || '' }}
         run: |
-          # Same signing key on every build, so updates install over the old app.
-          python3 ci/apply_signing.py
           DEFINES="--dart-define=FB_API_KEY=$FB_API_KEY --dart-define=FB_PROJECT_ID=$FB_PROJECT_ID"
           if [ -z "$FB_API_KEY" ]; then echo "::notice::Firebase secrets not set — building with cloud sync off"; fi
-          flutter build apk --debug $DEFINES
+          if [ "$RELEASE" != true ]; then flutter build apk --debug $DEFINES; fi
           flutter build apk --release $DEFINES
-          # Fail if the APK is not signed with ci/debug.keystore.
-          WANT=$(keytool -list -v -keystore ci/debug.keystore -storepass android | grep 'SHA256:' | head -1 | awk '{print $2}')
-          GOT=$(keytool -printcert -jarfile build/app/outputs/flutter-apk/app-release.apk | grep 'SHA256:' | head -1 | awk '{print $2}')
-          echo "want $WANT"; echo "got  $GOT"
-          test "$WANT" = "$GOT"
+          flutter build appbundle --release $DEFINES
 
-      - name: Verify APK application identity and prepare development AAB
+      - name: Verify app identity and signature
         env:
-          FB_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
-          FB_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ env.RELEASE == 'true' && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
+          ANDROID_KEY_ALIAS: ${{ env.RELEASE == 'true' && secrets.ANDROID_KEY_ALIAS || '' }}
         run: |
           set -euo pipefail
-          AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -1)
-          "$AAPT" dump badging build/app/outputs/flutter-apk/app-release.apk | grep -F "package: name='in.robotrac.steer'"
-          flutter build appbundle --release --dart-define=FB_API_KEY="$FB_API_KEY" --dart-define=FB_PROJECT_ID="$FB_PROJECT_ID"
+          APK=build/app/outputs/flutter-apk/app-release.apk
           AAB=build/app/outputs/bundle/release/app-release.aab
-          jarsigner -verify "$AAB"
-          WANT=$(keytool -list -v -keystore ci/debug.keystore -storepass android | grep 'SHA256:' | head -1 | awk '{print $2}')
-          GOT=$(keytool -printcert -jarfile "$AAB" | grep 'SHA256:' | head -1 | awk '{print $2}')
-          echo "AAB expected $WANT"; echo "AAB actual $GOT"
-          test -n "$WANT" && test "$WANT" = "$GOT"
-          echo 'Development signed AAB only; Play upload key required before internal testing upload.'
+          TOOLS=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1 | xargs dirname)
+          "$TOOLS/aapt" dump badging "$APK" > /tmp/badging.txt
+          grep -F "package: name='in.robotrac.steer'" /tmp/badging.txt
+          grep -F "targetSdkVersion:'36'" /tmp/badging.txt
+
+          sha() { grep -m1 'SHA256:' | awk '{print $2}' | tr -d ':' | tr 'A-F' 'a-f'; }
+          DEV=$(keytool -list -v -keystore ci/debug.keystore -storepass android | sha)
+          if [ "$RELEASE" = true ]; then
+            WANT=$(keytool -list -v -keystore "$RUNNER_TEMP/upload.jks" -storepass:env ANDROID_KEYSTORE_PASSWORD -alias "$ANDROID_KEY_ALIAS" | sha)
+            test "$WANT" != "$DEV" || { echo "::error::The release key is the public development key"; exit 1; }
+          else
+            WANT=$DEV
+          fi
+          "$TOOLS/apksigner" verify --print-certs "$APK" > /tmp/apk-certs.txt
+          GOT_APK=$(grep -m1 'certificate SHA-256 digest:' /tmp/apk-certs.txt | awk '{print $NF}')
+          jarsigner -verify "$AAB" > /dev/null
+          GOT_AAB=$(keytool -printcert -jarfile "$AAB" | sha)
+          echo "want $WANT"; echo "apk  $GOT_APK"; echo "aab  $GOT_AAB"
+          test -n "$WANT" && test "$WANT" = "$GOT_APK" && test "$WANT" = "$GOT_AAB"
+
+      - name: Remove signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/upload.jks"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: rt-smart-steer-x1-pro-${{ github.run_id }}
+          name: rt-smart-steer-x1-pro-${{ inputs.release == true && 'RELEASE' || 'dev-signed' }}-${{ github.run_id }}
           path: |
             build/app/outputs/flutter-apk/app-release.apk
             build/app/outputs/flutter-apk/app-debug.apk
             build/app/outputs/bundle/release/app-release.aab
 
       - name: Publish APK to apk-builds branch
-        if: github.ref == 'refs/heads/develop/v10.0'
+        if: github.ref == 'refs/heads/develop/v10.0' && inputs.release != true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |

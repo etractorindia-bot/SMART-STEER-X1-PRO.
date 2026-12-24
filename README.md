@@ -58,8 +58,9 @@ The workflow generates the Android project, applies the ROBOTRAC launcher icons
 and app name, installs a `MainActivity` that keeps the screen on, then runs
 `flutter analyze`, the unit tests and both builds.
 
-> The release APK is signed with the default debug key. Before publishing on
-> Google Play, create your own upload keystore and configure signing.
+> Builds from a push are signed with `ci/debug.keystore`. That key is public,
+> so use those builds for testing only. For customers, run **Android APK** with
+> **Customer release** ticked. See *Release build* in [SETUP.md](SETUP.md).
 
 ## Build locally
 

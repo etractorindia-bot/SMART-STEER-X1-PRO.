@@ -53,6 +53,52 @@ Run workflow**.
    from `operator` to `admin`.
 3. Reload the dashboard — Licences, Users and Enquiries appear.
 
+## Release build
+Do steps 1 to 5 above first. A release build stops with a list of what is
+missing if any secret is not set.
+
+### 1. Create your private signing key (once)
+On your own computer, with Java installed:
+
+```bash
+keytool -genkeypair -v -keystore robotrac-upload.jks -alias upload \
+  -keyalg RSA -keysize 4096 -validity 10000
+```
+
+Choose a strong password. **Back up the file and the password in two safe
+places.** If you lose them, customers who installed the APK directly can never
+update without uninstalling. Never commit the file or send it in a chat: this
+repository is public.
+
+### 2. Add the key to GitHub
+Turn the file into text:
+
+* Windows PowerShell: `[Convert]::ToBase64String([IO.File]::ReadAllBytes("robotrac-upload.jks")) | Set-Clipboard`
+* Mac: `base64 -i robotrac-upload.jks | pbcopy`
+* Linux: `base64 -w0 robotrac-upload.jks`
+
+Then add these repository secrets:
+
+| Name | Value |
+|---|---|
+| `ANDROID_KEYSTORE_BASE64` | the text from the command above |
+| `ANDROID_KEYSTORE_PASSWORD` | the keystore password |
+| `ANDROID_KEY_ALIAS` | `upload` |
+| `ANDROID_KEY_PASSWORD` | the same password, unless you set another one |
+
+### 3. Build
+**Actions → Android APK → Run workflow** → choose the release branch → tick
+**Customer release** → **Run**. Download the artifact named `…-RELEASE-…`:
+the `.aab` is for Google Play, the `.apk` is for direct installation.
+
+For each later release, raise `version` in `pubspec.yaml` (both the version and
+the number after `+`) and set the same version in `lib/src/app_info.dart`.
+
+### 4. Tablets that already have a test build
+Android refuses to install the release over a build signed with the development
+key. Uninstall the old app first. **This deletes fields and logs saved only on
+that tablet.**
+
 ## Daily use
 * **Dealers**: they create an account; you set their role to `dealer` in
   *Users*. Assign operators and licences to them.
