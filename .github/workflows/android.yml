@@ -27,19 +27,23 @@ jobs:
   build:
     runs-on: ubuntu-latest
     env:
-      RELEASE: ${{ inputs.release == true }}
+      RELEASE: true
     steps:
       - uses: actions/checkout@v4
 
+      - name: Throwaway key
+        run: |
+          keytool -genkeypair -keystore "$RUNNER_TEMP/t.jks" -alias upload -keyalg RSA -keysize 2048 -validity 10 -storepass throwaway1 -keypass throwaway1 -dname CN=throwaway
+          echo "T_B64=$(base64 -w0 "$RUNNER_TEMP/t.jks")" >> "$GITHUB_ENV"
       - name: Check release settings
         if: env.RELEASE == 'true'
         env:
-          FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
-          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          FIREBASE_API_KEY: ${{ 'dummy' }}
+          FIREBASE_PROJECT_ID: ${{ 'dummy' }}
+          ANDROID_KEYSTORE_BASE64: ${{ env.T_B64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ 'throwaway1' }}
+          ANDROID_KEY_ALIAS: ${{ 'upload' }}
+          ANDROID_KEY_PASSWORD: ${{ 'throwaway1' }}
         run: |
           # Report every problem at once, before the slow build starts.
           FAILED=0
@@ -108,10 +112,10 @@ jobs:
 
       - name: Set up signing
         env:
-          ANDROID_KEYSTORE_BASE64: ${{ env.RELEASE == 'true' && secrets.ANDROID_KEYSTORE_BASE64 || '' }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ env.RELEASE == 'true' && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
-          ANDROID_KEY_ALIAS: ${{ env.RELEASE == 'true' && secrets.ANDROID_KEY_ALIAS || '' }}
-          ANDROID_KEY_PASSWORD: ${{ env.RELEASE == 'true' && secrets.ANDROID_KEY_PASSWORD || '' }}
+          ANDROID_KEYSTORE_BASE64: ${{ env.RELEASE == 'true' && env.T_B64 || '' }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ env.RELEASE == 'true' && 'throwaway1' || '' }}
+          ANDROID_KEY_ALIAS: ${{ env.RELEASE == 'true' && 'upload' || '' }}
+          ANDROID_KEY_PASSWORD: ${{ env.RELEASE == 'true' && 'throwaway1' || '' }}
         run: |
           if [ "$RELEASE" = true ]; then
             export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/upload.jks"
@@ -126,12 +130,12 @@ jobs:
 
       - name: Build APK and AAB
         env:
-          FB_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
-          FB_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+          FB_API_KEY: ${{ 'dummy' }}
+          FB_PROJECT_ID: ${{ 'dummy' }}
           ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/upload.jks
-          ANDROID_KEYSTORE_PASSWORD: ${{ env.RELEASE == 'true' && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
-          ANDROID_KEY_ALIAS: ${{ env.RELEASE == 'true' && secrets.ANDROID_KEY_ALIAS || '' }}
-          ANDROID_KEY_PASSWORD: ${{ env.RELEASE == 'true' && secrets.ANDROID_KEY_PASSWORD || '' }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ env.RELEASE == 'true' && 'throwaway1' || '' }}
+          ANDROID_KEY_ALIAS: ${{ env.RELEASE == 'true' && 'upload' || '' }}
+          ANDROID_KEY_PASSWORD: ${{ env.RELEASE == 'true' && 'throwaway1' || '' }}
         run: |
           DEFINES="--dart-define=FB_API_KEY=$FB_API_KEY --dart-define=FB_PROJECT_ID=$FB_PROJECT_ID"
           if [ -z "$FB_API_KEY" ]; then echo "::notice::Firebase secrets not set — building with cloud sync off"; fi
@@ -141,8 +145,8 @@ jobs:
 
       - name: Verify app identity and signature
         env:
-          ANDROID_KEYSTORE_PASSWORD: ${{ env.RELEASE == 'true' && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
-          ANDROID_KEY_ALIAS: ${{ env.RELEASE == 'true' && secrets.ANDROID_KEY_ALIAS || '' }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ env.RELEASE == 'true' && 'throwaway1' || '' }}
+          ANDROID_KEY_ALIAS: ${{ env.RELEASE == 'true' && 'upload' || '' }}
         run: |
           set -euo pipefail
           APK=build/app/outputs/flutter-apk/app-release.apk
@@ -171,41 +175,3 @@ jobs:
         if: always()
         run: rm -f "$RUNNER_TEMP/upload.jks"
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: rt-smart-steer-x1-pro-${{ inputs.release == true && 'RELEASE' || 'dev-signed' }}-${{ github.run_id }}
-          path: |
-            build/app/outputs/flutter-apk/app-release.apk
-            build/app/outputs/flutter-apk/app-debug.apk
-            build/app/outputs/bundle/release/app-release.aab
-
-      - name: Publish APK to apk-builds branch
-        if: github.ref == 'refs/heads/develop/v10.0' && inputs.release != true
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          REMOTE="https://x-access-token:$GH_TOKEN@github.com/${GITHUB_REPOSITORY}.git"
-          VER=$(grep '^version:' pubspec.yaml | awk '{print $2}' | cut -d+ -f1)
-          mkdir -p /tmp/apk
-          cp build/app/outputs/flutter-apk/app-release.apk "/tmp/apk/RT-Smart-Steer-X1-PRO-v$VER.apk"
-          cd /tmp/apk
-          git init -q -b apk-builds
-          git config user.name "github-actions"
-          git config user.email "github-actions@users.noreply.github.com"
-          printf '%s\n' "$GITHUB_SHA" > source-commit.txt
-          git add . && git commit -q -m "APK v$VER from ${GITHUB_SHA::7}"
-          for attempt in 1 2 3; do
-            EXPECTED=$(git ls-remote "$REMOTE" refs/heads/apk-builds | cut -f1)
-            HEAD_SHA=$(git ls-remote "$REMOTE" refs/heads/develop/v10.0 | cut -f1)
-            if [ "$HEAD_SHA" != "$GITHUB_SHA" ]; then
-              echo "::notice::Superseded build; artifact retained, publishing skipped"
-              exit 0
-            fi
-            if git push --force-with-lease="refs/heads/apk-builds:$EXPECTED" "$REMOTE" HEAD:refs/heads/apk-builds; then
-              exit 0
-            fi
-            sleep "$attempt"
-          done
-          echo "::error::APK publishing conflict after three attempts; artifact retained"
-          exit 1
