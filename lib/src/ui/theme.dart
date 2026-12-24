@@ -37,6 +37,19 @@ ThemeData buildTheme() {
       elevation: 0,
       toolbarHeight: 56,
     ),
+    cardTheme: CardThemeData(
+      color: RtColors.panel,
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: const BorderSide(color: RtColors.panelBorder),
+      ),
+    ),
+    progressIndicatorTheme: const ProgressIndicatorThemeData(
+      color: RtColors.blue,
+      linearTrackColor: RtColors.panelBorder,
+      linearMinHeight: 8,
+    ),
     inputDecorationTheme: const InputDecorationTheme(
       border: OutlineInputBorder(),
       isDense: true,

@@ -1,4 +1,7 @@
 import '../field_validation.dart';
+import '../ultra_readiness.dart';
+import '../settings.dart';
+import 'strings.dart';
 import 'dart:async';
 import 'package:sensors_plus/sensors_plus.dart';
 import '../app_info.dart';
@@ -59,13 +62,32 @@ class _SensorDashboardState extends State<SensorDashboard>
   int _stationaryRejected = 0;
   Future<void> _openField() async {
     try {
-      final rows=await _store.list('fields');
-      if(!mounted)return;
-      final selected=await showDialog<String>(context:context,builder:(ctx)=>SimpleDialog(title:const Text('Saved fields / जतन केलेली शेते'),children:[
-        for(final row in rows) SimpleDialogOption(onPressed:()=>Navigator.pop(ctx,row['payload'] as String),child:Text('Field ${row['id']} • ${row['created_at']}')),
-      ]));
-      if(selected==null || !mounted)return;
-      final data=jsonDecode(selected) as Map;
+      int? before;
+      String? payload;
+      while (mounted) {
+        final rows = await _store.fieldPage(beforeId: before);
+        if (!mounted) return;
+        final selected = await showDialog<int>(context: context, builder: (ctx) => SimpleDialog(
+          title: Text(_label('Saved fields', 'सेव किए खेत', 'जतन केलेली शेते')),
+          children: [
+            if (rows.isEmpty) Padding(padding: const EdgeInsets.all(16), child: Text(_label('No more fields', 'और खेत नहीं', 'आणखी शेते नाहीत'))),
+            for (var i = 0; i < rows.length; i++)
+              SimpleDialogOption(onPressed: () => Navigator.pop(ctx, i),
+                child: Text('Field ${rows[i]['id']} • ${rows[i]['created_at']}')),
+            if (rows.length == 25) SimpleDialogOption(onPressed: () => Navigator.pop(ctx, -1),
+                child: Text(_label('Older fields', 'पुराने खेत', 'जुनी शेते'))),
+          ],
+        ));
+        if (selected == null || !mounted) return;
+        if (selected == -1) {
+          before = rows.last['id'] as int;
+          continue;
+        }
+        payload = rows[selected]['payload'] as String;
+        break;
+      }
+      if (payload == null || !mounted) return;
+      final data = jsonDecode(payload) as Map;
       final points=(data['points'] as List).map((v)=>Map<String,double>.from((v as Map).map((k,x)=>MapEntry(k.toString(),(x as num).toDouble())))).toList();
       if(boundaryError(points)!=null)throw StateError('Invalid boundary');
       setState((){_boundary..clear()..addAll(points);_message='Field reopened';});
@@ -81,14 +103,22 @@ class _SensorDashboardState extends State<SensorDashboard>
   NmeaStream _stream = NmeaStream();
   String _receiverStatus = 'OFFLINE';
   bool _polling = false;
-  String _language = 'en';
+  String get _language => settings.lang.name;
   String _label(String en, String hi, String mr) => _language == 'hi' ? hi : _language == 'mr' ? mr : en;
   bool _receiverActive = false;
+  bool _receiverConnecting = false;
+  int _receiverEpoch = 0;
 
   Future<void> _chooseReceiver() async {
+    if (_receiverConnecting) return;
+    setState(() => _receiverConnecting = true);
+    final stopping = _stopReceiver();
+    final epoch = _receiverEpoch;
     try {
+      await stopping;
+      if (!mounted || epoch != _receiverEpoch) return;
       final devices = await _receiver.invokeListMethod<dynamic>('devices') ?? [];
-      if (!mounted) return;
+      if (!mounted || epoch != _receiverEpoch) return;
       final id = await showDialog<String>(context: context, builder: (context) => SimpleDialog(
         title: const Text('Paired Bluetooth SPP / USB receiver'),
         children: [
@@ -99,21 +129,28 @@ class _SensorDashboardState extends State<SensorDashboard>
             child: Text('No devices. Pair Bluetooth or attach USB first.')),
         ],
       ));
-      if (id == null || !mounted) return;
+      if (id == null || !mounted || epoch != _receiverEpoch) return;
       _stream = NmeaStream();
       final message = await _receiver.invokeMethod<String>('connect', {'id': id});
-      if (mounted) setState(() { _receiverActive = true; _receiverStatus = message ?? 'CONNECTING'; });
+      if (!mounted || epoch != _receiverEpoch) {
+        await _receiver.invokeMethod<void>('stop');
+        return;
+      }
+      setState(() { _receiverActive = true; _receiverStatus = message ?? 'CONNECTING'; });
     } catch (_) {
-      if (mounted) setState(() => _receiverStatus = 'Receiver unavailable');
+      if (mounted && epoch == _receiverEpoch) setState(() => _receiverStatus = 'Receiver unavailable');
+    } finally {
+      if (mounted) setState(() => _receiverConnecting = false);
     }
   }
 
   Future<void> _pollReceiver() async {
     if (!_receiverActive || _polling) return;
     _polling = true;
+    final epoch = _receiverEpoch;
     try {
       final result = await _receiver.invokeMapMethod<String, dynamic>('poll');
-      if (!mounted || !_receiverActive || result == null) return;
+      if (!mounted || !_receiverActive || epoch != _receiverEpoch || result == null) return;
       setState(() {
         _receiverStatus = result['status'].toString();
         final bytes = (result['bytes'] as List).cast<int>();
@@ -124,11 +161,12 @@ class _SensorDashboardState extends State<SensorDashboard>
         }
       });
     } catch (_) {
-      if (mounted) setState(() => _receiverStatus = 'Receiver error');
+      if (mounted && epoch == _receiverEpoch) setState(() => _receiverStatus = 'Receiver error');
     } finally { _polling = false; }
   }
 
   Future<void> _stopReceiver() async {
+    ++_receiverEpoch;
     _receiverActive = false;
     try { await _receiver.invokeMethod<void>('stop'); } catch (_) {}
     if (mounted) setState(() { _receiverStatus = 'OFFLINE'; _stream = NmeaStream(); });
@@ -287,6 +325,7 @@ class _SensorDashboardState extends State<SensorDashboard>
     _clock?.cancel();
     _stopImu();
     _receiverActive = false;
+    ++_receiverEpoch;
     unawaited(_receiver.invokeMethod<void>('stop').catchError((Object _) {}));
     _nmea.dispose();
     unawaited(_subscription?.cancel());
@@ -296,18 +335,31 @@ class _SensorDashboardState extends State<SensorDashboard>
   @override
   Widget build(BuildContext context) {
     final p = _position;
+    final receiverRecent = receiverQuality(_stream.receivedAt, DateTime.now(),
+        connected: _receiverActive) == SampleQuality.recent;
     final fresh = p != null &&
         FieldValidation.freshTelemetry(DateTime.now().difference(p.timestamp), limit: const Duration(seconds: 10)) &&
         FieldValidation.validPosition(p.latitude, p.longitude) &&
         FieldValidation.acceptableAccuracy(p.accuracy, limit: 1000);
     return Scaffold(
-      appBar: AppBar(title: Text('V$appVersionShort • ${_label("Sensor dashboard", "सेंसर डैशबोर्ड", "सेन्सर डॅशबोर्ड")}'), actions: [PopupMenuButton<String>(onSelected: (v) => setState(() => _language = v), itemBuilder: (_) => const [PopupMenuItem(value: 'en', child: Text('English')), PopupMenuItem(value: 'hi', child: Text('हिंदी')), PopupMenuItem(value: 'mr', child: Text('मराठी'))])]),
+      appBar: AppBar(title: Text('V$appVersionShort • ${_label("Sensor dashboard", "सेंसर डैशबोर्ड", "सेन्सर डॅशबोर्ड")}'), actions: [PopupMenuButton<String>(onSelected: (v) async { await settings.setLang(AppLang.values.firstWhere((l) => l.name == v)); if (mounted) setState(() {}); }, itemBuilder: (_) => const [PopupMenuItem(value: 'en', child: Text('English')), PopupMenuItem(value: 'hi', child: Text('हिंदी')), PopupMenuItem(value: 'mr', child: Text('मराठी'))])]),
       body: SafeArea(child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
           Text(_label('READ ONLY — STEERING OUTPUT DISABLED', 'केवल निरीक्षण — स्टीयरिंग बंद', 'फक्त निरीक्षण — स्टीयरिंग बंद'),
             style: const TextStyle(color: Colors.amber, fontWeight: FontWeight.bold)),
-          ListTile(title: const Text('Phone GPS'),
+          Card(child: Padding(padding: const EdgeInsets.all(12), child: Row(children: [
+            const Icon(Icons.shield_outlined, color: Colors.greenAccent, size: 32),
+            const SizedBox(width: 12),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(_label('ULTRA PRO diagnostics', 'अल्ट्रा प्रो निदान', 'अल्ट्रा प्रो निदान'),
+                  style: Theme.of(context).textTheme.titleLarge),
+              Text(_label('No actuator output • local records retained', 'कोई नियंत्रण आउटपुट नहीं • स्थानीय रिकॉर्ड सुरक्षित', 'नियंत्रण आउटपुट नाही • स्थानिक नोंदी कायम')),
+              Text(_label('Receiver: ', 'रिसीवर: ', 'रिसीव्हर: ') +
+                  (receiverRecent ? _label('Recent data', 'हाल का डेटा', 'अलीकडील डेटा') : _label('No recent data', 'ताजा डेटा नहीं', 'अलीकडील डेटा नाही'))),
+            ])),
+          ]))),
+          ListTile(title: Text(_label('Phone GPS', 'फोन जीपीएस', 'फोन जीपीएस')),
             subtitle: Text(p != null && !fresh ? 'STALE FIX' : _status)),
           Wrap(spacing: 12, children: [
             FilledButton(onPressed: _starting || _subscription != null ? null : _start,
@@ -363,7 +415,7 @@ class _SensorDashboardState extends State<SensorDashboard>
           ]),
           const Text('Phone GPS boundary is not survey-grade or steering guidance.'),
           const Divider(),
-          OutlinedButton(onPressed: () async {
+          OutlinedButton(onPressed: _receiverConnecting ? null : () async {
             await _stopReceiver();
             if (!context.mounted) return;
             await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const HardwareDiagnostics()));
@@ -373,7 +425,7 @@ class _SensorDashboardState extends State<SensorDashboard>
             OutlinedButton(onPressed: () async {
               try { await _receiver.invokeMethod<void>('permission'); } catch (_) {}
             }, child: const Text('Bluetooth permission')),
-            OutlinedButton(onPressed: _chooseReceiver, child: const Text('Choose receiver')),
+            OutlinedButton(onPressed: _receiverConnecting ? null : _chooseReceiver, child: const Text('Choose receiver')),
             OutlinedButton(onPressed: _stopReceiver, child: const Text('Disconnect')),
           ]),
           Text('Accepted: ${_stream.accepted} / Rejected: ${_stream.rejected}'),
@@ -381,11 +433,11 @@ class _SensorDashboardState extends State<SensorDashboard>
             Text(!FieldValidation.freshTelemetry(DateTime.now().difference(_stream.receivedAt!), limit: const Duration(seconds: 10))
               ? 'STALE RECEIVER DATA' : 'Recent receiver sentence (not validated RTK fix)'),
             for (final e in _stream.latest!.entries) Text('${e.key}: ${e.value}'),
-            OutlinedButton(onPressed: _saving ? null : () => _save({
+            OutlinedButton(onPressed: _saving || !receiverRecent ? null : () => _save({
               'source': 'external_receiver', ..._stream.latest!,
             }), child: const Text('Save receiver sample locally')),
             if (cloud.enabled && cloud.signedIn)
-              OutlinedButton(onPressed: _saving ? null : () => _queueSample(_stream.latest, 'external_receiver'),
+              OutlinedButton(onPressed: _saving || !receiverRecent ? null : () => _queueSample(_stream.latest, 'external_receiver'),
                 child: const Text('Queue receiver sample for cloud')),
           ],
           const Divider(),

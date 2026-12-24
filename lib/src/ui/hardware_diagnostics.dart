@@ -1,5 +1,8 @@
 import 'dart:async';
 import '../app_info.dart';
+import '../ultra_readiness.dart';
+import '../field_validation.dart';
+import 'strings.dart';
 import '../gnss/precision_diagnostics.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
@@ -19,7 +22,8 @@ class _HardwareDiagnosticsState extends State<HardwareDiagnostics> with WidgetsB
   StreamSubscription<List<int>>? _input;
   StreamSubscription<AccelerometerEvent>? _accel;
   StreamSubscription<GyroscopeEvent>? _gyro;
-  final _stream = NmeaStream();
+  NmeaStream _stream = NmeaStream();
+  Timer? _refresh;
   String _status = 'OFFLINE';
   String _a = 'OFFLINE', _g = 'OFFLINE';
   final _accHistory = <List<double>>[];
@@ -38,12 +42,16 @@ class _HardwareDiagnosticsState extends State<HardwareDiagnostics> with WidgetsB
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _refresh = Timer.periodic(const Duration(seconds: 1), (_) { if (mounted) setState(() {}); });
   }
   void _receive(List<int> bytes) {
-    if (mounted) setState(() => _stream.add(bytes));
+    if (mounted && FieldValidation.validReceiverBytes(bytes)) setState(() => _stream.add(bytes));
   }
   Future<void> _stop() async {
     ++_epoch;
+    _stream = NmeaStream();
+    _tilt = null; _reference = null;
+    _accHistory.clear(); _gyroHistory.clear();
     await _input?.cancel(); _input = null;
     await _accel?.cancel(); _accel = null;
     await _gyro?.cancel(); _gyro = null;
@@ -106,10 +114,10 @@ class _HardwareDiagnosticsState extends State<HardwareDiagnostics> with WidgetsB
   void _imu() {
     if (_accel != null || _gyro != null) return;
     _accel = accelerometerEventStream(samplingPeriod: const Duration(milliseconds: 250)).listen((e) {
-      if (mounted) setState(() { _append(_accHistory,[e.x,e.y,e.z]); _tilt = tilt(e.x,e.y,e.z); _a = '${e.x.toStringAsFixed(2)}, ${e.y.toStringAsFixed(2)}, ${e.z.toStringAsFixed(2)} m/s²'; });
+      if (mounted) setState(() { _append(_accHistory,[e.x,e.y,e.z]); _tilt = stationaryGravity(e.x,e.y,e.z) ? tilt(e.x,e.y,e.z) : null; _a = '${e.x.toStringAsFixed(2)}, ${e.y.toStringAsFixed(2)}, ${e.z.toStringAsFixed(2)} m/s²'; });
     }, onError: (Object e) { if (mounted) setState(() => _a = 'Unavailable'); });
     _gyro = gyroscopeEventStream(samplingPeriod: const Duration(milliseconds: 250)).listen((e) {
-      if (mounted) setState(() { _append(_gyroHistory,[e.x,e.y,e.z]); _g = '${e.x.toStringAsFixed(2)}, ${e.y.toStringAsFixed(2)}, ${e.z.toStringAsFixed(2)} rad/s'; });
+      if (mounted) setState(() { if (!diagnosticGyro(e.x,e.y,e.z)) { _g = 'Invalid sample'; return; } _append(_gyroHistory,[e.x,e.y,e.z]); _g = '${e.x.toStringAsFixed(2)}, ${e.y.toStringAsFixed(2)}, ${e.z.toStringAsFixed(2)} rad/s'; });
     }, onError: (Object e) { if (mounted) setState(() => _g = 'Unavailable'); });
   }
   @override
@@ -119,6 +127,7 @@ class _HardwareDiagnosticsState extends State<HardwareDiagnostics> with WidgetsB
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _refresh?.cancel();
     unawaited(_stop());
     super.dispose();
   }
@@ -133,6 +142,7 @@ class _HardwareDiagnosticsState extends State<HardwareDiagnostics> with WidgetsB
       OutlinedButton(onPressed: _busy ? null : ()=>_connect(false), child: const Text('Connect USB serial')),
       OutlinedButton(onPressed: _stop, child: const Text('Disconnect / stop sensors')),
       Text('NMEA accepted: ${_stream.accepted}; rejected: ${_stream.rejected}'),
+      Text(tr('Receiver data quality') + ': ' + tr(receiverQuality(_stream.receivedAt, DateTime.now(), connected: _ble != null || _usb != null).name)),
       Text('Last received: ${_stream.receivedAt ?? "none"}'),
       for (final e in (_stream.latest ?? <String,String>{}).entries) Text('${e.key}: ${e.value}'),
       const Divider(),

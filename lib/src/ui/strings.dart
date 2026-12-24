@@ -23,6 +23,13 @@ const _tables = <AppLang, Map<String, String>>{
 };
 
 const _hi = <String, String>{
+  'Receiver data quality': 'रिसीवर डेटा की गुणवत्ता',
+  'offline': 'ऑफलाइन',
+  'stale': 'पुराना डेटा',
+  'invalid': 'अमान्य',
+  'recent': 'हाल का डेटा',
+  'Simulated coverage': 'सिमुलेशन कवरेज',
+  'Remaining planned area': 'बाकी नियोजित क्षेत्र',
   // Setup panel
   'FIELD SETUP': 'खेत की सेटिंग',
   'Field name': 'खेत का नाम',
@@ -132,6 +139,13 @@ const _hi = <String, String>{
 };
 
 const _mr = <String, String>{
+  'Receiver data quality': 'रिसीव्हर डेटा गुणवत्ता',
+  'offline': 'ऑफलाइन',
+  'stale': 'जुना डेटा',
+  'invalid': 'अवैध',
+  'recent': 'अलीकडील डेटा',
+  'Simulated coverage': 'सिम्युलेशन कव्हरेज',
+  'Remaining planned area': 'उर्वरित नियोजित क्षेत्र',
   // Setup panel
   'FIELD SETUP': 'शेताची माहिती',
   'Field name': 'शेताचे नाव',

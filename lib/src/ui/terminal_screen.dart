@@ -1,5 +1,5 @@
 import '../gnss/headland_preview.dart';
-import '../gnss/precision_diagnostics.dart';
+import '../ultra_readiness.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -468,7 +468,7 @@ class _TerminalScreenState extends State<TerminalScreen>
           const SizedBox(width: 10),
           const Flexible(
             child: Text(
-              'X1 PRO V$appVersionShort',
+              'X1 ULTRA PRO V$appVersionShort',
               overflow: TextOverflow.ellipsis,
               style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 0.5),
             ),
@@ -769,6 +769,7 @@ class _TerminalScreenState extends State<TerminalScreen>
 
   Widget _missionPanel() {
     final plan = _sim.plan;
+    final snapshot = plan == null ? null : CoverageSnapshot(plan.config.areaM2, plan.coveredAreaM2, _sim.workedAreaM2);
     final hasPlan = plan != null;
     final working = _sim.isWorking;
     return PanelCard(
@@ -777,9 +778,11 @@ class _TerminalScreenState extends State<TerminalScreen>
         padding: const EdgeInsets.all(12),
         children: [
           SectionTitle(tr('MISSION')),
-          if (plan != null) ...[
-            Text('Field coverage / शेत कव्हरेज: ${coverage(_sim.workedAreaM2,plan.config.areaM2).toStringAsFixed(1)}%'),
-            Text('Planned interior coverage: ${coverage(plan.coveredAreaM2,plan.config.areaM2).toStringAsFixed(1)}%'),
+          if (plan != null && snapshot != null) ...[
+            Text(tr('Simulated coverage'), style: Theme.of(context).textTheme.titleMedium),
+            Text('${tr('FIELD')}: ${snapshot.fieldPercent.toStringAsFixed(1)}%  •  ${tr('PLAN')}: ${snapshot.planPercent.toStringAsFixed(1)}%'),
+            LinearProgressIndicator(value: snapshot.planPercent / 100),
+            Text('${tr('Remaining planned area')}: ${formatAcres(snapshot.remaining)}'),
             Text('Headland preview / बांध फेऱ्या: ${headlandRings(plan.config.width,plan.config.length,plan.config.headland,plan.config.implementWidth).length}'),
             Text('Nominal headland area: ${formatAcres(nominalHeadlandArea(plan.config.width,plan.config.length,plan.config.headland))}'),
             SizedBox(height:100, width:double.infinity, child:CustomPaint(painter:_HeadlandPreview(headlandRings(plan.config.width,plan.config.length,plan.config.headland,plan.config.implementWidth),plan.config.width,plan.config.length))),

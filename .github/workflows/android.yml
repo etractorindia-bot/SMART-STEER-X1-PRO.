@@ -70,7 +70,7 @@ jobs:
         run: |
           set -o pipefail
           flutter test --reporter expanded --exclude-tags screenshots,demo | tee /tmp/flutter-tests.log
-          python3 -c 'import re; s=open("/tmp/flutter-tests.log").read(); m=re.findall(r"\+(\d+).*All tests passed",s); assert m and int(m[-1]) >= 300, "300 passing tests required"'
+          python3 -c 'import re; s=open("/tmp/flutter-tests.log").read(); m=re.findall(r"\+(\d+).*All tests passed",s); assert m and int(m[-1]) >= 400, "400 passing tests required"'
 
       - name: Build APKs
         env:
@@ -98,6 +98,12 @@ jobs:
           AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -1)
           "$AAPT" dump badging build/app/outputs/flutter-apk/app-release.apk | grep -F "package: name='in.robotrac.steer'"
           flutter build appbundle --release --dart-define=FB_API_KEY="$FB_API_KEY" --dart-define=FB_PROJECT_ID="$FB_PROJECT_ID"
+          AAB=build/app/outputs/bundle/release/app-release.aab
+          jarsigner -verify "$AAB"
+          WANT=$(keytool -list -v -keystore ci/debug.keystore -storepass android | grep 'SHA256:' | head -1 | awk '{print $2}')
+          GOT=$(keytool -printcert -jarfile "$AAB" | grep 'SHA256:' | head -1 | awk '{print $2}')
+          echo "AAB expected $WANT"; echo "AAB actual $GOT"
+          test -n "$WANT" && test "$WANT" = "$GOT"
           echo 'Development signed AAB only; Play upload key required before internal testing upload.'
 
       - uses: actions/upload-artifact@v4

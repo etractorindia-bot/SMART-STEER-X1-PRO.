@@ -1,4 +1,5 @@
 import 'package:sqflite/sqflite.dart';
+import '../ultra_readiness.dart';
 
 /// Local-only records. No automatic GPS collection or cloud upload.
 class OfflineStore {
@@ -42,6 +43,13 @@ class OfflineStore {
     _validate(table);
     final db = await open();
     return db.query(table, orderBy:'id DESC', limit:100);
+  }
+  /// Read only, descending keyset pagination avoids skipping existing rows.
+  Future<List<Map<String, Object?>>> fieldPage({int limit = 25, int? beforeId}) async {
+    if (!validInventoryPage(limit, beforeId)) throw ArgumentError('Invalid page');
+    final db = await open();
+    return db.query('fields', where: beforeId == null ? null : 'id < ?',
+        whereArgs: beforeId == null ? null : [beforeId], orderBy: 'id DESC', limit: limit);
   }
   Future<int> updateField(int id, String payload) async {
     if (id <= 0 || payload.isEmpty) throw ArgumentError('Invalid field');
