@@ -34,6 +34,11 @@ class OfflineStore {
     final db = await open();
     await db.delete('sync_queue', where: 'record_id = ? AND owner_uid = ?', whereArgs: [id, uid]);
   }
+  /// Drops unsent records when their account is deleted.
+  Future<void> clearQueue(String uid) async {
+    final db = await open();
+    await db.delete('sync_queue', where: 'owner_uid = ?', whereArgs: [uid]);
+  }
   Future<int> save(String table, String payload) async {
     _validate(table);
     final db = await open();

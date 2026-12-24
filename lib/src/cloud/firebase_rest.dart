@@ -106,6 +106,18 @@ class FirebaseRest {
     return s;
   }
 
+  /// Deletes the signed-in login. Firebase needs a recent sign-in for this.
+  Future<void> deleteLogin() async {
+    final s = session;
+    if (s == null) throw CloudException('Not signed in');
+    final res = await _send(() => _http.post(
+          Uri.parse('https://identitytoolkit.googleapis.com/v1/accounts:delete?key=${CloudConfig.apiKey}'),
+          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode({'idToken': s.idToken}),
+        ));
+    if (res.statusCode != 200) throw CloudException(_authError(_json(res)), status: res.statusCode);
+  }
+
   Future<void> _refresh() async {
     final s = session;
     if (s == null) throw CloudException('Not signed in');
@@ -168,6 +180,20 @@ class FirebaseRest {
           body: jsonEncode({'fields': encodeFields(data)}),
         ));
     _checked(res);
+  }
+
+  Future<void> delete(String path) async =>
+      _checked(await _authed((h) => _http.delete(Uri.parse('$_docsBase/$path'), headers: h)));
+
+  /// First page of the documents directly under [path].
+  Future<List<Doc>> list(String path) async {
+    final res = await _authed(
+        (h) => _http.get(Uri.parse('$_docsBase/$path?pageSize=100'), headers: h));
+    final docs = _checked(res)['documents'];
+    return [
+      if (docs is List)
+        for (final d in docs) _toDoc(d as Map<String, dynamic>),
+    ];
   }
 
   /// Documents in [collection] where [field] == [value].

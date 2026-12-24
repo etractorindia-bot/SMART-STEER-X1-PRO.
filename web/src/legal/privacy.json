@@ -1,0 +1,75 @@
+{
+  "title": "Privacy Policy",
+  "updated": "24 December 2026",
+  "intro": "This policy covers the RT Smart Steer X1 PRO Android app, the X1 PRO Cloud dashboard and this website, all provided by ROBOTRAC. The app is a guidance planning simulator. It works without an account, and nothing is sent to us until you create an account or use the contact form.",
+  "sections": [
+    {
+      "title": "Information we collect when you use an account",
+      "items": [
+        "Account details: your name, email address and, if you enter it, your mobile number. Your password is handled by Google Firebase Authentication and we cannot see it.",
+        "Tractor and licence: your licence key, the tractor name you choose, the app version and a random device ID created by the app.",
+        "Fields you save to the cloud: the name, size and setup values you type in.",
+        "Simulated jobs: progress, distance, area, speed, times, the report and the simulated tractor position inside the field. This is sent while a simulation runs on an activated tablet. It is not your real location.",
+        "Precise location from a GNSS receiver: only the readings you choose with the queue button, and only when you then tap sync."
+      ]
+    },
+    {
+      "title": "Information that stays on your tablet",
+      "items": [
+        "Phone GPS position and boundary points, motion sensor readings, and records you tap Save on. The app reads location only while it is open and after you start it on the sensor screen.",
+        "Bluetooth and USB are used only to find and read a GNSS receiver or sensor.",
+        "If you export a file, it goes where you choose. If Android backup is on, Android may copy app data to your own Google account."
+      ]
+    },
+    {
+      "title": "Information from the website contact form",
+      "items": [
+        "The name, mobile number, email, village and message you send us. We use it only to answer you."
+      ]
+    },
+    {
+      "title": "How we use information",
+      "items": [
+        "To sign you in, activate your licence, save your fields and job reports, show them on your dashboard, and give support. We do not show advertising, and we do not sell your information."
+      ]
+    },
+    {
+      "title": "Who can see it",
+      "items": [
+        "You, and authorised ROBOTRAC administrators.",
+        "Your ROBOTRAC dealer, if we have linked your account to one: your account details, tractors, fields and jobs. Dealers cannot see synced GNSS receiver readings.",
+        "Google, which stores the data for us through Firebase.",
+        "Authorities, where the law requires it."
+      ]
+    },
+    {
+      "title": "Security",
+      "items": [
+        "Data is encrypted while it travels between the app or website and our servers. Access rules on the server limit each account to the records it is allowed to see. No system is completely secure, so please use a strong password."
+      ]
+    },
+    {
+      "title": "How long we keep it, and how to delete it",
+      "items": [
+        "We keep account data until you delete your account. You can delete it at any time in the app (Cloud account, then Delete account) or on this website at /delete-account.",
+        "Deleting your account removes your login, account details, tractors, saved fields, jobs and synced readings.",
+        "We keep the licence record: the key, the random device ID, the activating account's random ID, the activation date and any customer name your dealer recorded. This prevents one key from being used twice. You can ask us to remove the customer name.",
+        "Records saved only on the tablet stay there until you uninstall the app or clear its data.",
+        "Contact form messages are not linked to an account. Ask us and we will delete yours."
+      ]
+    },
+    {
+      "title": "Children",
+      "items": [
+        "The app is for farm owners, operators and dealers. It is not intended for children under 18."
+      ]
+    },
+    {
+      "title": "Your rights and how to contact us",
+      "items": [
+        "You can ask to see, correct or delete your information, or raise a complaint about how we handle it. Contact ROBOTRAC: {contact}.",
+        "If we change this policy, we will publish the new version here and change the date at the top."
+      ]
+    }
+  ]
+}

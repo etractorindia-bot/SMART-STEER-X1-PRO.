@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../cloud/cloud_service.dart';
 import '../cloud/firebase_rest.dart';
 import '../settings.dart';
+import '../storage/offline_store.dart';
+import 'privacy_screen.dart';
 import 'strings.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -55,18 +57,60 @@ class _AccountScreenState extends State<AccountScreen> {
                 constraints: const BoxConstraints(maxWidth: 560),
                 child: ListView(
                   padding: const EdgeInsets.all(16),
-                  children: switch (cloud.status) {
+                  children: [
+                    ...switch (cloud.status) {
                     CloudStatus.disabled => [_disabled()],
                     CloudStatus.signedOut => [_signInCard()],
                     CloudStatus.needsLicence => [_profileCard(), const SizedBox(height: 12), _licenceCard()],
                     CloudStatus.ready => [_profileCard(), const SizedBox(height: 12), _activeCard()],
-                  },
+                    },
+                    const SizedBox(height: 12),
+                    _legalLinks(),
+                  ],
                 ),
               ),
             ),
           ),
         ),
       );
+
+  Widget _legalLinks() => Wrap(
+        alignment: WrapAlignment.center,
+        spacing: 12,
+        children: [
+          TextButton(
+            onPressed: () => Navigator.of(context)
+                .push(MaterialPageRoute<void>(builder: (_) => const PrivacyScreen())),
+            child: Text(tr('Privacy policy')),
+          ),
+          if (cloud.signedIn)
+            TextButton(
+              onPressed: cloud.busy ? null : _confirmDelete,
+              style: TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.error),
+              child: Text(tr('Delete account')),
+            ),
+        ],
+      );
+
+  Future<void> _confirmDelete() async {
+    final uid = cloud.session!.uid;
+    final password = await showDialog<String>(
+      context: context,
+      builder: (_) => const _DeleteDialog(),
+    );
+    if (password == null || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await cloud.deleteAccount(password);
+    } on CloudException catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+      return;
+    }
+    try {
+      await OfflineStore().clearQueue(uid);
+    } catch (_) {} // the account is gone; unsent records can never be uploaded
+    messenger.showSnackBar(SnackBar(content: Text(tr('Account deleted'))));
+  }
 
   Widget _error() => cloud.lastError == null
       ? const SizedBox.shrink()
@@ -244,4 +288,57 @@ class _AccountScreenState extends State<AccountScreen> {
       ),
     );
   }
+}
+
+/// Explains what is deleted and asks for the password. Pops with the password.
+class _DeleteDialog extends StatefulWidget {
+  const _DeleteDialog();
+
+  @override
+  State<_DeleteDialog> createState() => _DeleteDialogState();
+}
+
+class _DeleteDialogState extends State<_DeleteDialog> {
+  final _password = TextEditingController();
+
+  @override
+  void dispose() {
+    _password.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: Text(tr('Delete account')),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(tr('This permanently deletes your login, tractors, saved fields, jobs and '
+                  'synced readings. Your licence key stays locked until your dealer resets it. '
+                  'Records saved only on this tablet are not deleted.')),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _password,
+                obscureText: true,
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(labelText: tr('Password')),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(tr('Cancel'))),
+          FilledButton(
+            onPressed: _password.text.isEmpty
+                ? null
+                : () => Navigator.of(context).pop(_password.text),
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+              foregroundColor: Theme.of(context).colorScheme.onError,
+            ),
+            child: Text(tr('Delete account')),
+          ),
+        ],
+      );
 }

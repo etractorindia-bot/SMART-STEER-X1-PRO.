@@ -15,6 +15,8 @@ jobs:
     runs-on: ubuntu-latest
     env:
       HAS_FIREBASE: ${{ secrets.FIREBASE_SERVICE_ACCOUNT != '' && secrets.FIREBASE_PROJECT_ID != '' }}
+      # The live site and database rules change only from main or a manual run.
+      MAY_DEPLOY: ${{ github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -43,7 +45,7 @@ jobs:
           path: web/dist
 
       - name: Deploy hosting + Firestore rules
-        if: env.HAS_FIREBASE == 'true'
+        if: env.HAS_FIREBASE == 'true' && env.MAY_DEPLOY == 'true'
         env:
           SA_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           PROJECT: ${{ secrets.FIREBASE_PROJECT_ID }}

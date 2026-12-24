@@ -52,6 +52,7 @@ class CloudService extends ChangeNotifier {
   bool busy = false;
   String? lastError;
   DateTime? lastSync;
+  bool _deleting = false;
 
   bool get enabled => CloudConfig.enabled;
   AuthSession? get session => _rest.session;
@@ -129,6 +130,36 @@ class CloudService extends ChangeNotifier {
     await _prefs?.remove(_kSession);
     await _prefs?.remove(_kLicence);
     notifyListeners();
+  }
+
+  /// Deletes this account's cloud data and then the login itself. The licence
+  /// record stays, so the key cannot be activated twice.
+  Future<void> deleteAccount(String password) => _run(() async {
+        final uid = _requireSession().uid;
+        await _rest.signIn(_requireSession().email, password); // proves it is the owner
+        _deleting = true; // stops live sync from adding records meanwhile
+        try {
+          for (final c in const ['jobs', 'fields', 'devices']) {
+            await _deleteAll(c, () => _rest.whereEquals(c, 'ownerUid', uid));
+          }
+          final records = 'users/$uid/offlineRecords';
+          await _deleteAll(records, () => _rest.list(records));
+          await _rest.delete('users/$uid');
+          await _rest.deleteLogin();
+          deviceName = '';
+          await _prefs?.remove(_kDeviceName);
+          await signOut();
+        } finally {
+          _deleting = false;
+        }
+      });
+
+  Future<void> _deleteAll(String path, Future<List<Doc>> Function() page) async {
+    for (var docs = await page(); docs.isNotEmpty; docs = await page()) {
+      for (final d in docs) {
+        await _rest.delete('$path/${d.id}');
+      }
+    }
   }
 
   Future<void> _loadProfile({bool createIfMissing = false}) async {
@@ -247,7 +278,7 @@ class CloudService extends ChangeNotifier {
 
   // --------------------------------------------------------- jobs/telemetry
 
-  bool get canSync => status == CloudStatus.ready;
+  bool get canSync => status == CloudStatus.ready && !_deleting;
 
   Future<String?> createJob(Map<String, Object?> job) async {
     final s = _rest.session;

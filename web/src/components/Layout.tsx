@@ -3,6 +3,7 @@ import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { useAuth } from '../lib/auth';
 import { db, firebaseConfigured } from '../lib/firebase';
+import { deletion } from '../lib/deleteAccount';
 import type { Role } from '../lib/types';
 import { Loading } from './ui';
 
@@ -40,7 +41,7 @@ export default function Layout() {
 
   // Accounts created outside the website (e.g. in the console) get a profile.
   useEffect(() => {
-    if (!loading && user && !profile && db) {
+    if (!loading && user && !profile && db && !deletion.active) {
       setDoc(doc(db, 'users', user.uid), {
         name: user.displayName || user.email?.split('@')[0] || 'Operator',
         email: user.email || '',
@@ -84,6 +85,7 @@ export default function Layout() {
             <span className="badge blue">{profile.role.toUpperCase()}</span>
           </div>
           <button className="btn ghost small" onClick={() => logout()}>Sign out</button>
+          <div className="small" style={{ marginTop: 8 }}><Link to="/delete-account">Delete account</Link></div>
         </div>
       </aside>
       <main className="main">

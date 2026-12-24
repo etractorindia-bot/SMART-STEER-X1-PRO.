@@ -68,7 +68,8 @@ service cloud.firestore {
       allow update: if (signedIn() && userId == uid()
                         && changed().hasOnly(['name', 'phone']))
                     || (isAdmin() && incoming().role in ['admin', 'dealer', 'operator']);
-      allow delete: if isAdmin();
+      // Users may delete their own account (required by Google Play).
+      allow delete: if (signedIn() && userId == uid()) || isAdmin();
     }
 
     match /users/{userId}/offlineRecords/{recordId} {
@@ -118,7 +119,7 @@ service cloud.firestore {
                         && incoming().licenceKey == resource.data.licenceKey
                         && incoming().get('dealerUid', null) == resource.data.get('dealerUid', null))
                     || isAdmin();
-      allow delete: if isAdmin();
+      allow delete: if (signedIn() && resource.data.ownerUid == uid()) || isAdmin();
     }
 
     // ----------------------------------------------------------------- fields
@@ -139,7 +140,7 @@ service cloud.firestore {
       allow update: if signedIn() && resource.data.ownerUid == uid()
         && incoming().ownerUid == uid()
         && incoming().get('dealerUid', null) == resource.data.get('dealerUid', null);
-      allow delete: if isAdmin();
+      allow delete: if (signedIn() && resource.data.ownerUid == uid()) || isAdmin();
     }
 
     // -------------------------------------------------------------- enquiries

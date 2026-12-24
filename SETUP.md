@@ -36,8 +36,8 @@ secret**:
 | `FIREBASE_APP_ID` | `appId` |
 | `FIREBASE_SERVICE_ACCOUNT` | the whole content of the `.json` file |
 
-Optional, under the **Variables** tab: `CONTACT_PHONE`, `CONTACT_EMAIL`
-(shown on the website).
+Under the **Variables** tab: `CONTACT_EMAIL` (needed for a release; shown in the
+privacy policy and on the website) and, if you like, `CONTACT_PHONE`.
 
 ## 4. Deploy
 **Actions → Web & Firebase → Run workflow**, then **Actions → Android APK →
@@ -93,6 +93,8 @@ the `.aab` is for Google Play, the `.apk` is for direct installation.
 
 For each later release, raise `version` in `pubspec.yaml` (both the version and
 the number after `+`) and set the same version in `lib/src/app_info.dart`.
+
+For Google Play, continue with [PLAY_STORE.md](PLAY_STORE.md).
 
 ### 4. Tablets that already have a test build
 Android refuses to install the release over a build signed with the development

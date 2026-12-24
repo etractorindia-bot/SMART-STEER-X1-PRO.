@@ -36,6 +36,7 @@ jobs:
         env:
           FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
           FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+          CONTACT_EMAIL: ${{ vars.CONTACT_EMAIL }}
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
@@ -47,6 +48,8 @@ jobs:
                       ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
             if [ -z "${!NAME}" ]; then echo "::error::GitHub secret $NAME is missing (see SETUP.md)"; FAILED=1; fi
           done
+          if [ -z "$CONTACT_EMAIL" ]; then
+            echo "::error::GitHub variable CONTACT_EMAIL is missing: the privacy policy needs a contact"; FAILED=1; fi
           VER=$(grep '^version:' pubspec.yaml | awk '{print $2}' | cut -d+ -f1)
           case "$VER" in *-*) echo "::error::Version $VER is a development version"; FAILED=1;; esac
           grep -qF "appVersion = '$VER'" lib/src/app_info.dart || {
@@ -131,12 +134,13 @@ jobs:
         env:
           FB_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
           FB_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+          CONTACT_EMAIL: ${{ vars.CONTACT_EMAIL }}
           ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/upload.jks
           ANDROID_KEYSTORE_PASSWORD: ${{ env.RELEASE == 'true' && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
           ANDROID_KEY_ALIAS: ${{ env.RELEASE == 'true' && secrets.ANDROID_KEY_ALIAS || '' }}
           ANDROID_KEY_PASSWORD: ${{ env.RELEASE == 'true' && secrets.ANDROID_KEY_PASSWORD || '' }}
         run: |
-          DEFINES="--dart-define=FB_API_KEY=$FB_API_KEY --dart-define=FB_PROJECT_ID=$FB_PROJECT_ID"
+          DEFINES="--dart-define=FB_API_KEY=$FB_API_KEY --dart-define=FB_PROJECT_ID=$FB_PROJECT_ID --dart-define=CONTACT_EMAIL=$CONTACT_EMAIL"
           if [ -z "$FB_API_KEY" ]; then echo "::notice::Firebase secrets not set — building with cloud sync off"; fi
           if [ "$RELEASE" != true ]; then flutter build apk --debug $DEFINES; fi
           flutter build apk --release $DEFINES

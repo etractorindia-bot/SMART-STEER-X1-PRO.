@@ -1,6 +1,9 @@
 # Changelog
 
-## 10.16.0 (build 32)
+## 10.16.0 (build 33)
+* Delete your account and its cloud data in the app or at `/delete-account`.
+* Privacy policy in the app and at `/privacy`.
+* A push to a side branch no longer deploys the live website or database rules.
 * Release builds are signed with a private key from GitHub secrets, and stop if
   the key or the Firebase settings are missing.
 * Targets Android 16 (API 36), as Google Play requires.

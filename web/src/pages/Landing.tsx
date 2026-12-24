@@ -145,7 +145,7 @@ export default function Landing() {
       </section>
 
       <footer className="site">
-        © {new Date().getFullYear()} ROBOTRAC · RT Smart Steer X1 PRO · <Link to="/login">{t.footer}</Link>
+        © {new Date().getFullYear()} ROBOTRAC · RT Smart Steer X1 PRO · <Link to="/login">{t.footer}</Link> · <Link to="/privacy">Privacy policy</Link> · <Link to="/delete-account">Delete account</Link>
       </footer>
 
       {wa.length >= 10 && (
