@@ -54,7 +54,7 @@ export default function Jobs() {
       {loading ? (
         <Loading />
       ) : jobs.length === 0 ? (
-        <Empty>No jobs yet. A job is recorded each time a tractor starts a plan.</Empty>
+        <Empty>No jobs yet. A job is recorded each time a simulation starts.</Empty>
       ) : (
         <div className="card table-wrap">
           <table>

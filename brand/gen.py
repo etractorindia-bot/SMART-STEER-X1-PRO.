@@ -206,7 +206,7 @@ def wordmark(x, y, scale=1.0, on='dark', mono=None, tagline=True):
     height = 214 * s
     if tagline:
         tl_fill = mono or ('#9FB3CC' if on == 'dark' else '#4A5E78')
-        tl_d, tlw = text_path('AUTOMATIC TRACTOR GUIDANCE SYSTEM', 'label', 34 * s, x + 4 * s, y + 270 * s, spacing=0.18)
+        tl_d, tlw = text_path('FIELD PLANNING AND SIMULATION', 'label', 34 * s, x + 4 * s, y + 270 * s, spacing=0.18)
         body += f'<path d="{tl_d}" fill="{tl_fill}"/>'
         width = max(width, tlw + 4 * s)
         height = 284 * s

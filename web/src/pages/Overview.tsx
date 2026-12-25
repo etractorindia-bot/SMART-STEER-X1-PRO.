@@ -26,8 +26,8 @@ export default function Overview() {
         <h1>Welcome, {profile?.name?.split(' ')[0]}</h1>
       </header>
       <div className="grid kpi">
-        <Kpi label="Tractors online" value={`${online.length} / ${devices.items.length}`} sub={`${running.length} working now`} />
-        <Kpi label="Acres worked" value={acres(worked)} sub={hectares(worked)} />
+        <Kpi label="Tractors online" value={`${online.length} / ${devices.items.length}`} sub={`${running.length} simulating now`} />
+        <Kpi label="Acres simulated" value={acres(worked)} sub={hectares(worked)} />
         <Kpi label="Jobs completed" value={completed} sub={`${jobs.items.length} jobs in total`} />
         {canLicences && <LicenceKpi />}
       </div>
@@ -62,7 +62,7 @@ export default function Overview() {
             <Link to="/app/jobs" className="small">All jobs →</Link>
           </div>
           {recent.length === 0 ? (
-            <p className="muted small">Jobs appear here when a tractor starts working.</p>
+            <p className="muted small">Jobs appear here when a simulation starts.</p>
           ) : (
             <table>
               <tbody>

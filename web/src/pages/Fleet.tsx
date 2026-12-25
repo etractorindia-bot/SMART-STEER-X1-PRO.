@@ -15,7 +15,7 @@ export default function Fleet() {
     <>
       <header>
         <h1>Live fleet</h1>
-        <span className="muted small">Updates every few seconds while the app is running</span>
+        <span className="muted small">Simulated progress from each tablet, updated every few seconds</span>
       </header>
       {error && <div className="error">{error}</div>}
       {loading ? (
