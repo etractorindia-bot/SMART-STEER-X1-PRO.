@@ -9,7 +9,6 @@ import '../gnss/mapping_validation.dart';
 import '../gnss/field_geometry.dart';
 import '../gnss/precision_diagnostics.dart';
 import 'package:file_picker/file_picker.dart';
-import 'dart:typed_data';
 import 'dart:convert';
 import 'dart:math';
 import 'hardware_diagnostics.dart';
@@ -18,6 +17,7 @@ import 'package:flutter/services.dart';
 import '../gnss/nmea_stream.dart';
 import '../cloud/cloud_service.dart';
 import '../gnss/nmea_parser.dart';
+import '../gnss/diagnostic_integrity.dart';
 import '../storage/offline_store.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
@@ -87,11 +87,10 @@ class _SensorDashboardState extends State<SensorDashboard>
         break;
       }
       if (payload == null || !mounted) return;
-      final data = jsonDecode(payload) as Map;
-      final points=(data['points'] as List).map((v)=>Map<String,double>.from((v as Map).map((k,x)=>MapEntry(k.toString(),(x as num).toDouble())))).toList();
-      if(boundaryError(points)!=null)throw StateError('Invalid boundary');
-      setState((){_boundary..clear()..addAll(points);_message='Field reopened';});
-    }catch(_){if(mounted)setState(()=>_message='Field unavailable');}
+      final points = readStoredBoundary(payload);
+      if (points == null) throw StateError('Invalid boundary');
+      setState((){_boundary..clear()..addAll(points);_message=tr('Field reopened');});
+    }catch(_){if(mounted)setState(()=>_message=tr('Field unavailable'));}
   }
   int _generation = 0;
   final _nmea = TextEditingController();
@@ -392,9 +391,9 @@ class _SensorDashboardState extends State<SensorDashboard>
           Text('Stationary drift rejections: $_stationaryRejected'),
           Wrap(spacing:8,children:[
             OutlinedButton(onPressed:_subscription==null || _recording || _track.length>=2000 ? null : ()=>setState(()=>_recording=true),child:const Text('Record track / मार्ग नोंद')),
-            OutlinedButton(onPressed:!_recording?null:()=>setState(()=>_recording=false),child:const Text('Stop recording')),
-            OutlinedButton(onPressed:_recording || _track.isEmpty?null:()=>setState((){_track.clear();_rejected=0;_stationaryRejected=0;_trackReason='Track cleared';}),child:const Text('Clear track')),
-            OutlinedButton(onPressed:_saving || _recording || _track.isEmpty?null:()=>_save({'source':'phone_track','points':_track}),child:const Text('Save track locally')),
+            OutlinedButton(onPressed:!_recording?null:()=>setState(()=>_recording=false),child:Text(tr('Stop recording'))),
+            OutlinedButton(onPressed:_recording || _track.isEmpty?null:()=>setState((){_track.clear();_rejected=0;_stationaryRejected=0;_trackReason='Track cleared';}),child:Text(tr('Clear track'))),
+            OutlinedButton(onPressed:_saving || _recording || _track.isEmpty?null:()=>_save({'source':'phone_track','points':_track}),child:Text(tr('Save track locally'))),
           ]),
           if (boundaryError(_boundary) != null) Text('Boundary validation: ${boundaryError(_boundary)}'),
           if (boundaryError(_boundary) == null) Text('Estimated polygon area / क्षेत्र: ${polygonArea(_boundary).toStringAsFixed(1)} m² (simple polygon only)'),
@@ -421,12 +420,14 @@ class _SensorDashboardState extends State<SensorDashboard>
             await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const HardwareDiagnostics()));
           }, child: const Text('BLE / USB serial / phone IMU diagnostics')),
           Text('External GNSS: $_receiverStatus'),
+          Text('${tr('Receiver-reported fix')}: ${tr(diagnoseFix(_stream.latest, _stream.receivedAt, DateTime.now(), connected: _receiverActive).name)}'),
+          Text(tr('Diagnostic only — not independently verified RTK')),
           Wrap(spacing: 8, children: [
             OutlinedButton(onPressed: () async {
               try { await _receiver.invokeMethod<void>('permission'); } catch (_) {}
-            }, child: const Text('Bluetooth permission')),
-            OutlinedButton(onPressed: _receiverConnecting ? null : _chooseReceiver, child: const Text('Choose receiver')),
-            OutlinedButton(onPressed: _stopReceiver, child: const Text('Disconnect')),
+            }, child: Text(tr('Bluetooth permission'))),
+            OutlinedButton(onPressed: _receiverConnecting ? null : _chooseReceiver, child: Text(tr('Choose receiver'))),
+            OutlinedButton(onPressed: _stopReceiver, child: Text(tr('Disconnect'))),
           ]),
           Text('Accepted: ${_stream.accepted} / Rejected: ${_stream.rejected}'),
           if (_stream.receivedAt != null) ...[
@@ -435,7 +436,7 @@ class _SensorDashboardState extends State<SensorDashboard>
             for (final e in _stream.latest!.entries) Text('${e.key}: ${e.value}'),
             OutlinedButton(onPressed: _saving || !receiverRecent ? null : () => _save({
               'source': 'external_receiver', ..._stream.latest!,
-            }), child: const Text('Save receiver sample locally')),
+            }), child: Text(tr('Save receiver sample locally'))),
             if (cloud.enabled && cloud.signedIn)
               OutlinedButton(onPressed: _saving || !receiverRecent ? null : () => _queueSample(_stream.latest, 'external_receiver'),
                 child: const Text('Queue receiver sample for cloud')),
@@ -448,7 +449,7 @@ class _SensorDashboardState extends State<SensorDashboard>
           OutlinedButton(onPressed: () => setState(() {
             _decoded = NmeaParser.parse(_nmea.text);
             _message = _decoded == null ? 'Invalid or unsupported sentence' : 'Checksum accepted; sample only';
-          }), child: const Text('Decode NMEA')),
+          }), child: Text(tr('Decode NMEA'))),
           if (_decoded != null) ...[
             Text('Decimal latitude: ${decimalCoordinate(_decoded!['latitudeRaw'],_decoded!['ns'],latitude:true) ?? 'Unavailable'}'),
             Text('Decimal longitude: ${decimalCoordinate(_decoded!['longitudeRaw'],_decoded!['ew'],latitude:false) ?? 'Unavailable'}'),
@@ -456,7 +457,7 @@ class _SensorDashboardState extends State<SensorDashboard>
             for (final e in _decoded!.entries) Text('${e.key}: ${e.value}'),
             OutlinedButton(onPressed: _saving ? null : () => _save({
               'source':'manual_nmea', ..._decoded!,
-            }), child: const Text('Save sample locally')),
+            }), child: Text(tr('Save sample locally'))),
           ],
           OutlinedButton(onPressed: _saving ? null : () async {
             try {
@@ -474,7 +475,7 @@ class _SensorDashboardState extends State<SensorDashboard>
               if(mounted) setState(()=>_message=path == null ? 'Export cancelled' : 'CSV exported');
             } catch (_) { if(mounted) setState(()=>_message='CSV export failed'); }
           }, child: const Text('Export CSV file (location data)')),
-          OutlinedButton(onPressed: _history, child: const Text('View local history')),
+          OutlinedButton(onPressed: _history, child: Text(tr('View local history'))),
           if (cloud.enabled && cloud.signedIn) ...[
             OutlinedButton(onPressed: _saving || _decoded == null ? null : () => _queueSample(),
               child: const Text('Queue decoded sample for cloud')),
@@ -484,8 +485,8 @@ class _SensorDashboardState extends State<SensorDashboard>
           Text(_message),
           const Divider(),
           const ListTile(title:Text('Phone IMU / फोन सेन्सर'),subtitle:Text('Read-only, not calibrated tractor IMU')),
-          OutlinedButton(onPressed: _startImu, child: const Text('Start phone IMU')),
-          OutlinedButton(onPressed: () => setState(_stopImu), child: const Text('Stop phone IMU')),
+          OutlinedButton(onPressed: _startImu, child: Text(tr('Start phone IMU'))),
+          OutlinedButton(onPressed: () => setState(_stopImu), child: Text(tr('Stop phone IMU'))),
           Text('Accelerometer XYZ: $_accelText'),
           Text('Gyroscope XYZ: $_gyroText'),
           Text('Firebase configuration: ${cloud.enabled ? "Configured" : "Not configured"}'),

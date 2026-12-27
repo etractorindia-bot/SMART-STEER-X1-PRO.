@@ -9,6 +9,7 @@ import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:usb_serial/usb_serial.dart';
 import 'package:sensors_plus/sensors_plus.dart';
 import '../gnss/nmea_stream.dart';
+import '../gnss/diagnostic_integrity.dart';
 
 /// Diagnostic transport only. No application payload writes.
 class HardwareDiagnostics extends StatefulWidget {
@@ -67,15 +68,17 @@ class _HardwareDiagnosticsState extends State<HardwareDiagnostics> with WidgetsB
     return showDialog<T>(context: context, builder: (context) => SimpleDialog(
       title: Text(title), children: [
         for (final v in values) SimpleDialogOption(onPressed: () => Navigator.pop(context,v), child: Text(label(v))),
-        if (values.isEmpty) const Padding(padding: EdgeInsets.all(16), child: Text('No compatible devices found')),
+        if (values.isEmpty) Padding(padding: const EdgeInsets.all(16), child: Text(tr('No compatible devices found'))),
       ]));
   }
   Future<void> _connect(bool ble) async {
     if (_busy) return;
     setState(() => _busy = true);
-    await _stop();
+    final stopping = _stop();
     final epoch = _epoch;
     try {
+      await stopping;
+      if (!mounted || epoch != _epoch) return;
       if (ble) {
         await FlutterBluePlus.startScan(timeout: const Duration(seconds: 5));
         await Future<void>.delayed(const Duration(seconds: 5));
@@ -87,10 +90,11 @@ class _HardwareDiagnosticsState extends State<HardwareDiagnostics> with WidgetsB
         await device.connect(timeout: const Duration(seconds: 15));
         if (epoch != _epoch) { await device.disconnect(); return; }
         final services = await device.discoverServices();
+        if (!mounted || epoch != _epoch) return;
         final chars = services.expand((s)=>s.characteristics).where((c)=>c.properties.notify || c.properties.indicate).toList();
         final ch = await _pick('Select NMEA notification characteristic', chars, (c)=>c.uuid.toString());
         if (ch == null || epoch != _epoch) { await _stop(); return; }
-        _input = ch.onValueReceived.listen(_receive);
+        _input = ch.onValueReceived.listen((bytes) { if (epoch == _epoch) _receive(bytes); });
         await ch.setNotifyValue(true);
       } else {
         final devices = await UsbSerial.listDevices();
@@ -103,7 +107,7 @@ class _HardwareDiagnosticsState extends State<HardwareDiagnostics> with WidgetsB
         if (!await port.open()) throw StateError('USB open failed');
         await port.setPortParameters(_baud, UsbPort.DATABITS_8, UsbPort.STOPBITS_1, UsbPort.PARITY_NONE);
         if (epoch != _epoch) { await port.close(); return; }
-        _input = port.inputStream?.listen(_receive);
+        _input = port.inputStream?.listen((bytes) { if (epoch == _epoch) _receive(bytes); });
       }
       if (mounted && epoch == _epoch) setState(() => _status = 'READ ONLY — awaiting NMEA');
     } catch (_) {
@@ -133,26 +137,28 @@ class _HardwareDiagnosticsState extends State<HardwareDiagnostics> with WidgetsB
   }
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('V$appVersionShort Hardware diagnostics')),
+    appBar: AppBar(title: Text('V$appVersionShort ${tr('Hardware diagnostics')}')),
     body: ListView(padding: const EdgeInsets.all(16), children: [
-      const Text('READ ONLY — STEERING DISABLED'),
+      Text(tr('READ ONLY — STEERING DISABLED')),
       Text(_status),
-      OutlinedButton(onPressed: _busy ? null : ()=>_connect(true), child: const Text('Scan BLE receiver')),
+      OutlinedButton(onPressed: _busy ? null : ()=>_connect(true), child: Text(tr('Scan BLE receiver'))),
       DropdownButton<int>(value: _baud, items: [9600,38400,115200].map((b)=>DropdownMenuItem(value:b,child:Text('$b baud'))).toList(), onChanged: _busy ? null : (b)=>setState(()=>_baud=b ?? 9600)),
-      OutlinedButton(onPressed: _busy ? null : ()=>_connect(false), child: const Text('Connect USB serial')),
-      OutlinedButton(onPressed: _stop, child: const Text('Disconnect / stop sensors')),
+      OutlinedButton(onPressed: _busy ? null : ()=>_connect(false), child: Text(tr('Connect USB serial'))),
+      OutlinedButton(onPressed: _stop, child: Text(tr('Disconnect / stop sensors'))),
       Text('NMEA accepted: ${_stream.accepted}; rejected: ${_stream.rejected}'),
-      Text(tr('Receiver data quality') + ': ' + tr(receiverQuality(_stream.receivedAt, DateTime.now(), connected: _ble != null || _usb != null).name)),
+      Text('${tr('Receiver data quality')}: ${tr(receiverQuality(_stream.receivedAt, DateTime.now(), connected: _ble != null || _usb != null).name)}'),
+      Text('${tr('Receiver-reported fix')}: ${tr(diagnoseFix(_stream.latest, _stream.receivedAt, DateTime.now(), connected: _ble != null || _usb != null).name)}'),
+      Text(tr('Diagnostic only — not independently verified RTK')),
       Text('Last received: ${_stream.receivedAt ?? "none"}'),
       for (final e in (_stream.latest ?? <String,String>{}).entries) Text('${e.key}: ${e.value}'),
       const Divider(),
-      OutlinedButton(onPressed: _imu, child: const Text('Start phone IMU')),
+      OutlinedButton(onPressed: _imu, child: Text(tr('Start phone IMU'))),
       Text('Accelerometer XYZ: $_a'),
       Text('Gyroscope XYZ: $_g'),
       if (_tilt != null && _accel != null)
         Text('Diagnostic roll / pitch: ${(_tilt![0]-(_reference?[0] ?? 0)).toStringAsFixed(1)} / ${(_tilt![1]-(_reference?[1] ?? 0)).toStringAsFixed(1)}°'),
-      OutlinedButton(onPressed: _tilt == null || _accel == null ? null : () => setState(()=>_reference=List<double>.of(_tilt!)), child: const Text('Set stationary tilt reference')),
-      OutlinedButton(onPressed: ()=>setState(()=>_reference=null), child: const Text('Clear reference')),
+      OutlinedButton(onPressed: _tilt == null || _accel == null ? null : () => setState(()=>_reference=List<double>.of(_tilt!)), child: Text(tr('Set stationary tilt reference'))),
+      OutlinedButton(onPressed: ()=>setState(()=>_reference=null), child: Text(tr('Clear reference'))),
       const Text('Tilt estimate only; hold stationary. Not calibrated sensor fusion. XYZ: red / green / blue'),
       SizedBox(height:120,child:CustomPaint(painter:_Trace(List.of(_accHistory),20))),
       SizedBox(height:120,child:CustomPaint(painter:_Trace(List.of(_gyroHistory),4))),
