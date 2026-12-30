@@ -218,3 +218,23 @@ jobs:
           done
           echo "::error::APK publishing conflict after three attempts; artifact retained"
           exit 1
+
+      # Test builds of the release branch go to their own branch, so the
+      # develop APK on apk-builds is left alone. Never the customer release.
+      - name: Publish test APK to apk-test branch
+        if: github.ref == 'refs/heads/release/v10.16-prep' && inputs.release != true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          REMOTE="https://x-access-token:$GH_TOKEN@github.com/${GITHUB_REPOSITORY}.git"
+          VER=$(grep '^version:' pubspec.yaml | awk '{print $2}' | tr + -)
+          mkdir -p /tmp/apk-test
+          cp build/app/outputs/flutter-apk/app-release.apk "/tmp/apk-test/RT-Smart-Steer-X1-PRO-v$VER-test.apk"
+          cd /tmp/apk-test
+          git init -q -b apk-test
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          printf '%s\n' "$GITHUB_SHA" > source-commit.txt
+          git add . && git commit -q -m "Test APK v$VER from ${GITHUB_SHA::7}"
+          git push --force "$REMOTE" HEAD:refs/heads/apk-test
