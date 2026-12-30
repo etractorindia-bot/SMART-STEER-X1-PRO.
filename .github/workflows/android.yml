@@ -110,7 +110,7 @@ jobs:
         run: |
           set -o pipefail
           flutter test --reporter expanded --exclude-tags screenshots,demo | tee /tmp/flutter-tests.log
-          python3 -c 'import re; s=open("/tmp/flutter-tests.log").read(); m=re.findall(r"\+(\d+).*All tests passed",s); assert m and int(m[-1]) >= 400, "400 passing tests required"'
+          python3 -c 'import re; s=open("/tmp/flutter-tests.log").read(); m=re.findall(r"\+(\d+).*All tests passed",s); assert m and int(m[-1]) >= 600, "600 passing tests required"'
 
       - name: Set up signing
         env:
@@ -157,6 +157,9 @@ jobs:
           TOOLS=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1 | xargs dirname)
           "$TOOLS/aapt" dump badging "$APK" > /tmp/badging.txt
           grep -F "package: name='in.robotrac.steer'" /tmp/badging.txt
+          VERSION=$(awk '/^version:/ {print $2}' pubspec.yaml)
+          grep -F "versionCode='${VERSION##*+}'" /tmp/badging.txt
+          grep -F "versionName='${VERSION%+*}'" /tmp/badging.txt
           grep -F "targetSdkVersion:'36'" /tmp/badging.txt
           "$TOOLS/aapt" dump xmltree "$APK" AndroidManifest.xml > /tmp/manifest.txt
           grep -F 'PROPERTY_COMPAT_ALLOW_RESTRICTED_RESIZABILITY' /tmp/manifest.txt

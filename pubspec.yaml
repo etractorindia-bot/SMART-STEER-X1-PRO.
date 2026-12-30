@@ -1,7 +1,7 @@
 name: steer
 description: RT Smart Steer X1 PRO — ROBOTRAC guidance planning simulator.
 publish_to: 'none'
-version: 10.16.0+33
+version: 10.17.0+34
 
 environment:
   sdk: '>=3.5.0 <4.0.0'

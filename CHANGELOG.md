@@ -1,6 +1,8 @@
 # Changelog
 
-## 10.16.0 (build 33)
+## 10.17.0 (build 34)
+* Includes the 10.17 diagnostic integrity, field restore and localization work.
+* Banner and website describe the app as field planning and simulation.
 * Delete your account and its cloud data in the app or at `/delete-account`.
 * Privacy policy in the app and at `/privacy`.
 * A push to a side branch no longer deploys the live website or database rules.
