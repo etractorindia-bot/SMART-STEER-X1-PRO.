@@ -1,5 +1,14 @@
 # Changelog
 
+## 10.18.0-dev.1 (build 35)
+* Review local field estimates in acres, hectares and square metres, with the
+  closed perimeter in metres. Added English, Hindi and Marathi field controls.
+* Reject future timestamps and repeated corners. Recheck each GPS point at tap
+  time. Recalculate polygon validity only when the boundary changes.
+* Ask before discarding unsaved boundary edits on back, reset or field open.
+  Existing local records and their format are unchanged.
+* Development testing only. Steering remains disabled.
+
 ## 10.17.0 (build 34)
 * Includes the 10.17 diagnostic integrity, field restore and localization work.
 * Banner and website describe the app as field planning and simulation.

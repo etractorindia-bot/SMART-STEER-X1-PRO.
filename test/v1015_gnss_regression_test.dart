@@ -3,7 +3,7 @@ import 'package:steer/src/gnss/field_geometry.dart';
 import 'package:steer/src/gnss/nmea_parser.dart';
 String sentence(String body) {
  final checksum=body.codeUnits.fold<int>(0,(a,b)=>a^b);
- return '\$'+body+'*'+checksum.toRadixString(16).padLeft(2,'0');
+ return '\$$body*${checksum.toRadixString(16).padLeft(2, '0')}';
 }
 void main(){
  for(final lat in [-89.0,-45.0,0.0,19.0,45.0,89.0]){

@@ -738,7 +738,7 @@ class _TerminalScreenState extends State<TerminalScreen>
                                   label: Text(tr('Fit')),
                                 )
                               : Text(tr('Pinch to zoom'),
-                                  style: TextStyle(fontSize: 11, color: Colors.white38)),
+                                  style: const TextStyle(fontSize: 11, color: Colors.white38)),
                         ),
                       ),
                       if (!_shortScreen)

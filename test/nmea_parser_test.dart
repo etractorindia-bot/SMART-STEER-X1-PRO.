@@ -3,7 +3,7 @@ import 'package:steer/src/gnss/nmea_parser.dart';
 
 String sentence(String body) {
   final checksum = body.codeUnits.fold<int>(0, (a, b) => a ^ b);
-  return String.fromCharCode(36) + body + '*' + checksum.toRadixString(16).padLeft(2, '0');
+  return '\$$body*${checksum.toRadixString(16).padLeft(2, '0')}';
 }
 
 void main() {

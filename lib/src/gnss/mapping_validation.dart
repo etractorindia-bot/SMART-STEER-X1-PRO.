@@ -3,7 +3,8 @@ import 'field_geometry.dart';
 String? gpsRejection(GeoPoint p, double accuracy, Duration age) {
   if (!validPoint(p)) return 'Invalid coordinates';
   if (!accuracy.isFinite || accuracy < 0) return 'Invalid accuracy';
-  if (age.abs() > const Duration(seconds: 10)) return 'Stale GPS fix';
+  if (age.isNegative) return 'Future GPS fix';
+  if (age > const Duration(seconds: 10)) return 'Stale GPS fix';
   if (accuracy > 10) return 'Accuracy exceeds 10 m';
   return null;
 }

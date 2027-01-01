@@ -12,6 +12,8 @@ import 'package:file_picker/file_picker.dart';
 import 'dart:convert';
 import 'dart:math';
 import 'hardware_diagnostics.dart';
+import 'field_review_card.dart';
+import '../gnss/field_review.dart';
 import '../gnss/diagnostic_csv.dart';
 import 'package:flutter/services.dart';
 import '../gnss/nmea_stream.dart';
@@ -54,13 +56,95 @@ class _SensorDashboardState extends State<SensorDashboard>
   String _status = 'OFFLINE';
   bool _starting = false;
   DateTime? _requestedAt;
-  final _boundary = <Map<String, double>>[];
+  FieldReview _review = FieldReview(const []);
+  bool _dirty = false;
+  bool _opening = false;
+  bool _confirming = false;
+
+  GeoPoint? get _fix {
+    final p = _position;
+    if (p == null) return null;
+    return {'latitude': p.latitude, 'longitude': p.longitude, 'accuracy': p.accuracy};
+  }
+
+  void _capture() {
+    final p = _position;
+    final fix = _fix;
+    if (p == null || fix == null || _saving || _opening) return;
+    // Recheck the current timestamp at tap time, including between timer ticks.
+    final next = _review.capture(fix, DateTime.now().difference(p.timestamp));
+    if (!identical(next, _review)) {
+      setState(() {
+        _review = next;
+        _dirty = true;
+      });
+    }
+  }
+
+  Future<bool> _canReplace() async {
+    if (!_dirty) return true;
+    if (_confirming || _saving || !mounted) return false;
+    _confirming = true;
+    try {
+      return await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(tr('Discard unsaved boundary changes?')),
+          content: Text(tr('Saved fields will stay on this device.')),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false),
+                child: Text(tr('Cancel'))),
+            TextButton(onPressed: () => Navigator.pop(ctx, true),
+                child: Text(tr('Discard changes'))),
+          ],
+        ),
+      ) ?? false;
+    } finally {
+      _confirming = false;
+    }
+  }
+
+  Future<void> _resetBoundary() async {
+    if (!await _canReplace() || !mounted) return;
+    setState(() {
+      _review = FieldReview(const []);
+      _dirty = false;
+    });
+  }
+
+  Future<void> _saveBoundary() async {
+    if (!_dirty || _saving || _opening || _review.error != null) return;
+    final snapshot = _review;
+    setState(() => _saving = true);
+    try {
+      await _store.save('fields', jsonEncode({
+        'source': 'phone_boundary_preview',
+        'points': snapshot.points,
+      }));
+      if (!mounted) return;
+      if (identical(snapshot, _review)) setState(() => _dirty = false);
+      _notice('Saved on device');
+    } catch (_) {
+      if (mounted) _notice('Could not save boundary');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  void _notice(String key) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(tr(key))));
+  }
+
   final _track = <GeoPoint>[];
   bool _recording = false;
   String _trackReason = 'Waiting for recording';
   int _rejected = 0;
   int _stationaryRejected = 0;
   Future<void> _openField() async {
+    if (_opening || _saving) return;
+    setState(() => _opening = true);
     try {
       int? before;
       String? payload;
@@ -89,8 +173,17 @@ class _SensorDashboardState extends State<SensorDashboard>
       if (payload == null || !mounted) return;
       final points = readStoredBoundary(payload);
       if (points == null) throw StateError('Invalid boundary');
-      setState((){_boundary..clear()..addAll(points);_message=tr('Field reopened');});
-    }catch(_){if(mounted)setState(()=>_message=tr('Field unavailable'));}
+      if (!await _canReplace() || !mounted) return;
+      setState(() {
+        _review = FieldReview(points);
+        _dirty = false;
+      });
+      _notice('Field reopened');
+    } catch (_) {
+      if (mounted) _notice('Field unavailable');
+    } finally {
+      if (mounted) setState(() => _opening = false);
+    }
   }
   int _generation = 0;
   final _nmea = TextEditingController();
@@ -305,9 +398,11 @@ class _SensorDashboardState extends State<SensorDashboard>
     ++_generation;
     unawaited(_subscription?.cancel());
     _subscription = null;
-    if (mounted) setState(() {
-      _recording = false; _position = null; _starting = false; _status = status;
-    });
+    if (mounted) {
+      setState(() {
+        _recording = false; _position = null; _starting = false; _status = status;
+      });
+    }
   }
 
   @override
@@ -340,7 +435,15 @@ class _SensorDashboardState extends State<SensorDashboard>
         FieldValidation.freshTelemetry(DateTime.now().difference(p.timestamp), limit: const Duration(seconds: 10)) &&
         FieldValidation.validPosition(p.latitude, p.longitude) &&
         FieldValidation.acceptableAccuracy(p.accuracy, limit: 1000);
-    return Scaffold(
+    return PopScope<void>(
+      canPop: !_dirty,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop || !_dirty || _opening || _saving) return;
+        if (await _canReplace() && mounted && context.mounted) {
+          Navigator.of(context).pop();
+        }
+      },
+      child: Scaffold(
       appBar: AppBar(title: Text('V$appVersionShort • ${_label("Sensor dashboard", "सेंसर डैशबोर्ड", "सेन्सर डॅशबोर्ड")}'), actions: [PopupMenuButton<String>(onSelected: (v) async { await settings.setLang(AppLang.values.firstWhere((l) => l.name == v)); if (mounted) setState(() {}); }, itemBuilder: (_) => const [PopupMenuItem(value: 'en', child: Text('English')), PopupMenuItem(value: 'hi', child: Text('हिंदी')), PopupMenuItem(value: 'mr', child: Text('मराठी'))])]),
       body: SafeArea(child: ListView(
         padding: const EdgeInsets.all(16),
@@ -384,8 +487,46 @@ class _SensorDashboardState extends State<SensorDashboard>
             }), child: const Text('Save current GPS fix locally')),
           if (p != null && fresh) Text(FieldValidation.acceptableAccuracy(p.accuracy) ? 'Diagnostic accuracy threshold met (2 m)' : 'Diagnostic accuracy threshold not met (2 m)'),
           if(p!=null && fresh) Text('Accuracy quality / अचूकता: ${accuracyLabel(p.accuracy)}'),
-          SizedBox(height:200,width:double.infinity,child:CustomPaint(painter:_LocalMap(List.of(_boundary),List.of(_track),p!=null && fresh ? {'latitude':p.latitude,'longitude':p.longitude,'accuracy':p.accuracy}:null))),
-          const Text('Local coordinate sketch, not a basemap or navigation guidance'),
+          Card(
+            clipBehavior: Clip.antiAlias,
+            child: Column(children: [
+              SizedBox(
+                height: 200,
+                width: double.infinity,
+                child: CustomPaint(painter: _LocalMap(
+                  _review.points, List.of(_track), fresh ? _fix : null,
+                  _review.error == null,
+                )),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(12),
+                child: Wrap(spacing: 14, runSpacing: 6, children: [
+                  Text(tr('Boundary'), style: const TextStyle(color: Colors.amber)),
+                  Text(tr('Track'), style: const TextStyle(color: Colors.lightGreen)),
+                  Text(tr('GPS position'), style: const TextStyle(color: Colors.cyan)),
+                ]),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                child: Text(tr('Local sketch only. Do not use for navigation.')),
+              ),
+            ]),
+          ),
+          FieldReviewCard(
+            review: _review,
+            captureIssue: _review.captureIssue(_fix,
+                p == null ? null : DateTime.now().difference(p.timestamp)),
+            busy: _saving || _opening,
+            dirty: _dirty,
+            onCapture: _capture,
+            onSave: _saveBoundary,
+            onUndo: () => setState(() {
+              _review = _review.undo();
+              _dirty = _review.points.isNotEmpty;
+            }),
+            onOpen: _openField,
+            onReset: _resetBoundary,
+          ),
           Text('Track / मार्ग: ${_track.length} points • ${trackLength(_track).toStringAsFixed(1)} m'),
           Text('Recording diagnostics / नोंद तपासणी: $_trackReason • rejected: $_rejected'),
           Text('Stationary drift rejections: $_stationaryRejected'),
@@ -395,24 +536,6 @@ class _SensorDashboardState extends State<SensorDashboard>
             OutlinedButton(onPressed:_recording || _track.isEmpty?null:()=>setState((){_track.clear();_rejected=0;_stationaryRejected=0;_trackReason='Track cleared';}),child:Text(tr('Clear track'))),
             OutlinedButton(onPressed:_saving || _recording || _track.isEmpty?null:()=>_save({'source':'phone_track','points':_track}),child:Text(tr('Save track locally'))),
           ]),
-          if (boundaryError(_boundary) != null) Text('Boundary validation: ${boundaryError(_boundary)}'),
-          if (boundaryError(_boundary) == null) Text('Estimated polygon area / क्षेत्र: ${polygonArea(_boundary).toStringAsFixed(1)} m² (simple polygon only)'),
-          OutlinedButton(onPressed:_saving?null:_openField,child:const Text('Open saved field / शेत उघडा')),
-          const Divider(),
-          Text('Boundary points / शेत सीमा: ${_boundary.length} (diagnostic only)'),
-          Wrap(spacing:8,children:[
-            OutlinedButton(onPressed: p == null || !fresh || !p.accuracy.isFinite || p.accuracy < 0 || p.accuracy > 10 || !validPoint({'latitude':p.latitude,'longitude':p.longitude}) || _boundary.length >= 500 ? null : () => setState(()=>_boundary.add({'latitude':p.latitude,'longitude':p.longitude,'accuracy':p.accuracy})),child:const Text('Add boundary point / बिंदू जोडा')),
-            OutlinedButton(onPressed: _boundary.isEmpty ? null : ()=>setState(()=>_boundary.removeLast()),child:const Text('Undo / मागे')),
-            OutlinedButton(onPressed: boundaryError(_boundary) != null || _saving ? null : () async {
-              setState(()=>_saving=true);
-              try {
-                await _store.save('fields',jsonEncode({'source':'phone_boundary_preview','points':_boundary}));
-                if(mounted) setState(()=>_message='Boundary saved locally');
-              } catch (_) { if(mounted) setState(()=>_message='Boundary save failed'); }
-              finally { if(mounted) setState(()=>_saving=false); }
-            },child:const Text('Save boundary locally / सीमा जतन करा')),
-          ]),
-          const Text('Phone GPS boundary is not survey-grade or steering guidance.'),
           const Divider(),
           OutlinedButton(onPressed: _receiverConnecting ? null : () async {
             await _stopReceiver();
@@ -496,14 +619,15 @@ class _SensorDashboardState extends State<SensorDashboard>
           const Text('Phone location is not RTK guidance. Records are saved locally only when you tap Save. Cloud upload requires sign-in and explicit queue and sync actions.'),
         ],
       )),
-    );
+    ));
   }
 }
 
 class _LocalMap extends CustomPainter {
  final List<GeoPoint> boundary,track;
  final GeoPoint? current;
- _LocalMap(this.boundary,this.track,this.current);
+ final bool validBoundary;
+ _LocalMap(this.boundary,this.track,this.current,this.validBoundary);
  @override
  void paint(Canvas canvas,Size size){
  final all=localPoints([...boundary,...track,if(current!=null)current!]);
@@ -520,11 +644,19 @@ class _LocalMap extends CustomPainter {
  if(count==0)return;
  final path=Path()..moveTo(point(start).dx,point(start).dy);
  for(int i=start+1;i<start+count;i++){path.lineTo(point(i).dx,point(i).dy);}
- if(close && count>=3)path.close();
+ if(close && count>=3) {
+   path.close();
+   if (validBoundary) {
+     canvas.drawPath(path, Paint()..color = color.withAlpha(28));
+   }
+ }
  canvas.drawPath(path,Paint()..color=color..style=PaintingStyle.stroke..strokeWidth=2);
  }
  line(0,boundary.length,Colors.amber,true);
  line(boundary.length,track.length,Colors.lightGreen,false);
+ for (var i = 0; i < boundary.length; i++) {
+   canvas.drawCircle(point(i), i == 0 ? 5 : 3, Paint()..color = Colors.amber);
+ }
  if(current!=null){
  final accuracy=current!['accuracy'];
  if(accuracy!=null && accuracy.isFinite && accuracy>0){
