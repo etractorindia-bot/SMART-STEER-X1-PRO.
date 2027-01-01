@@ -56,6 +56,24 @@ class OfflineStore {
     return db.query('fields', where: beforeId == null ? null : 'id < ?',
         whereArgs: beforeId == null ? null : [beforeId], orderBy: 'id DESC', limit: limit);
   }
+  /// Read only track metadata until the operator opens one specific log.
+  Future<List<Map<String, Object?>>> trackPage({int? beforeId}) async {
+    if (!validInventoryPage(25, beforeId)) throw ArgumentError('Invalid page');
+    final db = await open();
+    return db.query('gps_logs', columns: ['id', 'created_at'],
+        where: 'instr(payload, ?) > 0${beforeId == null ? "" : " AND id < ?"}',
+        whereArgs: ['"phone_track"', if (beforeId != null) beforeId],
+        orderBy: 'id DESC', limit: 25);
+  }
+
+  Future<String?> trackPayload(int id) async {
+    if (id <= 0) return null;
+    final db = await open();
+    final rows = await db.query('gps_logs', columns: ['payload'],
+        where: 'id = ? AND length(payload) <= ?', whereArgs: [id, 524288], limit: 1);
+    return rows.isEmpty ? null : rows.first['payload'] as String?;
+  }
+
   Future<int> updateField(int id, String payload) async {
     if (id <= 0 || payload.isEmpty) throw ArgumentError('Invalid field');
     final db = await open();

@@ -5,7 +5,9 @@ import 'strings.dart';
 import 'dart:async';
 import 'package:sensors_plus/sensors_plus.dart';
 import '../app_info.dart';
-import '../gnss/mapping_validation.dart';
+import '../gnss/phone_track.dart';
+import 'track_review.dart';
+import 'local_sketch.dart';
 import '../gnss/field_geometry.dart';
 import '../gnss/precision_diagnostics.dart';
 import 'package:file_picker/file_picker.dart';
@@ -81,16 +83,21 @@ class _SensorDashboardState extends State<SensorDashboard>
     }
   }
 
-  Future<bool> _canReplace() async {
-    if (!_dirty) return true;
+  Future<bool> _canReplace({bool field = true, bool track = false}) async {
+    final loseField = field && _dirty;
+    final loseTrack = track && _track.dirty;
+    if (!loseField && !loseTrack) return true;
+    final prompt = loseField && loseTrack
+        ? 'Discard unsaved boundary and track?'
+        : loseTrack ? 'Discard unsaved track?' : 'Discard unsaved boundary changes?';
     if (_confirming || _saving || !mounted) return false;
     _confirming = true;
     try {
       return await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: Text(tr('Discard unsaved boundary changes?')),
-          content: Text(tr('Saved fields will stay on this device.')),
+          title: Text(tr(prompt)),
+          content: Text(tr('Saved records will stay on this device.')),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx, false),
                 child: Text(tr('Cancel'))),
@@ -137,11 +144,87 @@ class _SensorDashboardState extends State<SensorDashboard>
       ..showSnackBar(SnackBar(content: Text(tr(key))));
   }
 
-  final _track = <GeoPoint>[];
+  PhoneTrack _track = PhoneTrack();
   bool _recording = false;
-  String _trackReason = 'Waiting for recording';
-  int _rejected = 0;
-  int _stationaryRejected = 0;
+
+  void _pauseTrack() {
+    _recording = false;
+    _track.pause();
+  }
+
+  Future<void> _clearTrack() async {
+    if (_saving || _recording || _opening) return;
+    if (!await _canReplace(field: false, track: true) || !mounted) return;
+    setState(() => _track = PhoneTrack());
+  }
+
+  Future<void> _saveTrack() async {
+    if (_saving || _recording || !_track.dirty) return;
+    setState(() => _saving = true);
+    try {
+      await _track.save((payload) async {
+        await _store.save('gps_logs', payload);
+      });
+      if (mounted) _notice('Saved on device');
+    } catch (_) {
+      if (mounted) _notice('Could not save track');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _savedTracks() async {
+    if (_opening || _saving || _recording) return;
+    setState(() => _opening = true);
+    try {
+      int? before;
+      while (mounted) {
+        final rows = await _store.trackPage(beforeId: before);
+        if (!mounted) return;
+        final id = await showDialog<int>(
+          context: context,
+          builder: (ctx) => SimpleDialog(
+            title: Text(tr('Saved tracks')),
+            children: [
+              if (rows.isEmpty)
+                Padding(padding: const EdgeInsets.all(16), child: Text(tr('No tracks here'))),
+              for (final row in rows)
+                SimpleDialogOption(
+                  onPressed: () => Navigator.pop(ctx, row['id'] as int),
+                  child: Text('${tr('Track')} #${row['id']}\n'
+                      '${DateTime.tryParse(row['created_at'].toString())?.toLocal().toString().split('.').first ?? ''}'),
+                ),
+              if (rows.length == 25)
+                SimpleDialogOption(onPressed: () => Navigator.pop(ctx, -1),
+                    child: Text(tr('Older tracks'))),
+              SimpleDialogOption(onPressed: () => Navigator.pop(ctx),
+                  child: Text(tr('Cancel'))),
+            ],
+          ),
+        );
+        if (!mounted || id == null) return;
+        if (id == -1) {
+          before = rows.last['id'] as int;
+          continue;
+        }
+        final payload = await _store.trackPayload(id);
+        if (!mounted) return;
+        final saved = payload == null ? null : PhoneTrack.decode(payload);
+        if (saved == null) {
+          _notice('Track unavailable');
+          return;
+        }
+        await Navigator.push(context, MaterialPageRoute<void>(
+            builder: (_) => TrackReview(track: saved, id: id)));
+        return;
+      }
+    } catch (_) {
+      if (mounted) _notice('Track unavailable');
+    } finally {
+      if (mounted) setState(() => _opening = false);
+    }
+  }
+
   Future<void> _openField() async {
     if (_opening || _saving) return;
     setState(() => _opening = true);
@@ -369,14 +452,10 @@ class _SensorDashboardState extends State<SensorDashboard>
         setState(() {
           _position = position; _status = 'PHONE GPS';
           final point=<String,double>{'latitude':position.latitude,'longitude':position.longitude,'accuracy':position.accuracy};
-          if (_recording && _track.length < 2000) {
-            final reason = gpsRejection(point, position.accuracy, DateTime.now().difference(position.timestamp));
-            if (reason != null) { _trackReason = reason; _rejected++; }
-            else if (_track.isNotEmpty && position.speed.isFinite && position.speed >= 0 && position.speed < 0.2) { _trackReason = 'Stationary speed — possible GPS drift'; _rejected++; _stationaryRejected++; }
-            else if (_track.isNotEmpty && trackLength([_track.last,point]) < 2) { _trackReason = 'Movement below 2 m'; _rejected++; }
-            else { _track.add(point); _trackReason = 'Point accepted'; }
+          if (_recording) {
+            _track.record(point, position.timestamp, DateTime.now(), position.speed);
+            if (_track.full) _recording = false;
           }
-          if(_track.length>=2000)_recording=false;
         });
       }, onError: (Object error) {
         if (mounted && generation == _generation) _stop('GPS ERROR');
@@ -400,7 +479,7 @@ class _SensorDashboardState extends State<SensorDashboard>
     _subscription = null;
     if (mounted) {
       setState(() {
-        _recording = false; _position = null; _starting = false; _status = status;
+        _pauseTrack(); _position = null; _starting = false; _status = status;
       });
     }
   }
@@ -436,10 +515,11 @@ class _SensorDashboardState extends State<SensorDashboard>
         FieldValidation.validPosition(p.latitude, p.longitude) &&
         FieldValidation.acceptableAccuracy(p.accuracy, limit: 1000);
     return PopScope<void>(
-      canPop: !_dirty,
+      canPop: !_dirty && !_track.dirty && !_recording,
       onPopInvokedWithResult: (didPop, _) async {
-        if (didPop || !_dirty || _opening || _saving) return;
-        if (await _canReplace() && mounted && context.mounted) {
+        if (didPop || _opening || _saving) return;
+        if (_recording) setState(_pauseTrack);
+        if (await _canReplace(track: true) && context.mounted) {
           Navigator.of(context).pop();
         }
       },
@@ -493,9 +573,9 @@ class _SensorDashboardState extends State<SensorDashboard>
               SizedBox(
                 height: 200,
                 width: double.infinity,
-                child: CustomPaint(painter: _LocalMap(
-                  _review.points, List.of(_track), fresh ? _fix : null,
-                  _review.error == null,
+                child: CustomPaint(painter: LocalSketch(
+                  _review.points, List.of(_track.points), fresh ? _fix : null,
+                  _review.error == null, Set.of(_track.starts),
                 )),
               ),
               Padding(
@@ -527,15 +607,60 @@ class _SensorDashboardState extends State<SensorDashboard>
             onOpen: _openField,
             onReset: _resetBoundary,
           ),
-          Text('Track / मार्ग: ${_track.length} points • ${trackLength(_track).toStringAsFixed(1)} m'),
-          Text('Recording diagnostics / नोंद तपासणी: $_trackReason • rejected: $_rejected'),
-          Text('Stationary drift rejections: $_stationaryRejected'),
-          Wrap(spacing:8,children:[
-            OutlinedButton(onPressed:_subscription==null || _recording || _track.length>=2000 ? null : ()=>setState(()=>_recording=true),child:const Text('Record track / मार्ग नोंद')),
-            OutlinedButton(onPressed:!_recording?null:()=>setState(()=>_recording=false),child:Text(tr('Stop recording'))),
-            OutlinedButton(onPressed:_recording || _track.isEmpty?null:()=>setState((){_track.clear();_rejected=0;_stationaryRejected=0;_trackReason='Track cleared';}),child:Text(tr('Clear track'))),
-            OutlinedButton(onPressed:_saving || _recording || _track.isEmpty?null:()=>_save({'source':'phone_track','points':_track}),child:Text(tr('Save track locally'))),
-          ]),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
+                  Icon(_recording ? Icons.fiber_manual_record : Icons.route_outlined,
+                      color: _recording ? Colors.redAccent : Colors.lightGreen),
+                  const SizedBox(width: 10),
+                  Expanded(child: Text(tr(_recording ? 'Recording track' : 'Track'),
+                      style: Theme.of(context).textTheme.titleLarge)),
+                ]),
+                const SizedBox(height: 12),
+                TrackSummary(_track),
+                const Divider(height: 24),
+                if (_track.dirty || !_track.empty)
+                  Text(tr(_track.dirty ? 'Unsaved changes' : 'Saved on device'),
+                      style: TextStyle(color: _track.dirty ? Colors.amber : Colors.lightGreen)),
+                if (_track.full) Text(tr('Track limit reached'))
+                else if (_recording) Text(tr(_track.status))
+                else if (_subscription == null) Text(tr('Start phone GPS to record.')),
+                Text(tr('Rejected {n} • Stationary {s}',
+                    {'n': _track.rejected, 's': _track.stationary})),
+                const SizedBox(height: 12),
+                Wrap(spacing: 8, runSpacing: 8, children: [
+                  if (_recording)
+                    FilledButton(onPressed: () => setState(_pauseTrack),
+                        child: Text(tr('Stop recording')))
+                  else
+                    FilledButton(
+                      onPressed: _subscription == null || _track.full || _saving || _opening
+                          ? null : () => setState(() => _recording = true),
+                      child: Text(tr(_track.empty ? 'Record track' : 'Resume track')),
+                    ),
+                  OutlinedButton(
+                    onPressed: _recording || _saving || _opening || !_track.dirty
+                        ? null : _saveTrack,
+                    child: Text(tr('Save track locally')),
+                  ),
+                  OutlinedButton(
+                    onPressed: _recording || _saving || _opening ? null : _savedTracks,
+                    child: Text(tr('Saved tracks')),
+                  ),
+                  TextButton(
+                    onPressed: _recording || _saving || _opening || _track.empty
+                        ? null : _clearTrack,
+                    child: Text(tr('Clear track')),
+                  ),
+                ]),
+                const SizedBox(height: 8),
+                Text(tr('Pauses and GPS gaps over 10 s start a new section.'),
+                    style: Theme.of(context).textTheme.bodySmall),
+              ]),
+            ),
+          ),
           const Divider(),
           OutlinedButton(onPressed: _receiverConnecting ? null : () async {
             await _stopReceiver();
@@ -621,54 +746,4 @@ class _SensorDashboardState extends State<SensorDashboard>
       )),
     ));
   }
-}
-
-class _LocalMap extends CustomPainter {
- final List<GeoPoint> boundary,track;
- final GeoPoint? current;
- final bool validBoundary;
- _LocalMap(this.boundary,this.track,this.current,this.validBoundary);
- @override
- void paint(Canvas canvas,Size size){
- final all=localPoints([...boundary,...track,if(current!=null)current!]);
- if(all.isEmpty || size.width<20 || size.height<20)return;
- final xs=all.map((p)=>p[0]),ys=all.map((p)=>p[1]);
- final minX=xs.reduce(min),maxX=xs.reduce(max),minY=ys.reduce(min),maxY=ys.reduce(max);
- final a=current?['accuracy'] ?? 0.0;
- final radius=a.isFinite && a>0 ? a : 0.0;
- final spanX=max(20.0,maxX-minX+2*radius);
- final spanY=max(20.0,maxY-minY+2*radius);
- final scale=min((size.width-20)/spanX,(size.height-20)/spanY);
- Offset point(int i)=>Offset(size.width/2+(all[i][0]-(minX+maxX)/2)*scale,size.height/2-(all[i][1]-(minY+maxY)/2)*scale);
- void line(int start,int count,Color color,bool close){
- if(count==0)return;
- final path=Path()..moveTo(point(start).dx,point(start).dy);
- for(int i=start+1;i<start+count;i++){path.lineTo(point(i).dx,point(i).dy);}
- if(close && count>=3) {
-   path.close();
-   if (validBoundary) {
-     canvas.drawPath(path, Paint()..color = color.withAlpha(28));
-   }
- }
- canvas.drawPath(path,Paint()..color=color..style=PaintingStyle.stroke..strokeWidth=2);
- }
- line(0,boundary.length,Colors.amber,true);
- line(boundary.length,track.length,Colors.lightGreen,false);
- for (var i = 0; i < boundary.length; i++) {
-   canvas.drawCircle(point(i), i == 0 ? 5 : 3, Paint()..color = Colors.amber);
- }
- if(current!=null){
- final accuracy=current!['accuracy'];
- if(accuracy!=null && accuracy.isFinite && accuracy>0){
- canvas.drawCircle(point(all.length-1),accuracy*scale,Paint()..color=Colors.cyan.withAlpha(45));
- }
- canvas.drawCircle(point(all.length-1),5,Paint()..color=Colors.cyan);
- }
- final ruler= min(80.0,size.width-20);
- canvas.drawLine(Offset(10,size.height-5),Offset(10+ruler,size.height-5),Paint()..color=Colors.white70..strokeWidth=2);
- final label=TextPainter(text:TextSpan(text:'${(ruler/scale).toStringAsFixed(1)} m',style:const TextStyle(color:Colors.white70,fontSize:11)),textDirection:TextDirection.ltr)..layout();
- label.paint(canvas,Offset(10,size.height-20));
- }
- @override
- bool shouldRepaint(covariant _LocalMap oldDelegate)=>true;
 }

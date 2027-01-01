@@ -1,5 +1,13 @@
 # Changelog
 
+## 10.19.0-dev.1 (build 36)
+* Review saved phone GPS tracks offline with pinch zoom and per-track CSV export.
+* Break the line and distance calculation on pause or a GPS gap over 10 seconds.
+  Older logs have no break metadata and display as a single section.
+* Prompt before discarding unsaved recordings. Keep drafts after a failed save.
+* Added English, Marathi and Hindi controls. No database migration, automatic
+  uploads or steering commands. This is a development build.
+
 ## 10.18.0-dev.1 (build 35)
 * Review local field estimates in acres, hectares and square metres, with the
   closed perimeter in metres. Added English, Hindi and Marathi field controls.
